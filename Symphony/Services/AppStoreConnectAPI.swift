@@ -2,6 +2,10 @@ import Foundation
 
 actor AppStoreConnectAPI {
     let client: APIClient
+    private var productIDByAppID: [String: String] = [:]
+
+    private static let workflowFields = "name,description,lastModifiedDate,isEnabled,isLockedForEditing,repository"
+    private static let buildRunFields = "number,createdDate,startedDate,finishedDate,sourceCommit,executionProgress,completionStatus,isPullRequestBuild,workflow,sourceBranchOrTag"
 
     init(client: APIClient) {
         self.client = client
@@ -22,16 +26,61 @@ actor AppStoreConnectAPI {
 
     func getCiProduct(forAppID appID: String) async throws -> CiProduct {
         let response: APIResponse<CiProduct> = try await client.get(
-            path: "/v1/apps/\(appID)/ciProduct"
+            path: "/v1/apps/\(appID)/ciProduct",
+            queryItems: [URLQueryItem(name: "fields[ciProducts]", value: "name,createdDate,productType")]
         )
+        productIDByAppID[appID] = response.data.id
         return response.data
+    }
+
+    /// Returns the cached Xcode Cloud product ID for an app, fetching it only if unknown.
+    func getCiProductID(forAppID appID: String) async throws -> String {
+        if let cached = productIDByAppID[appID] {
+            return cached
+        }
+        return try await getCiProduct(forAppID: appID).id
+    }
+
+    /// Fetches all app-type Xcode Cloud products in a single paginated request and caches
+    /// the app ID -> product ID mapping so callers avoid N per-app product lookups.
+    func listCiProductsByAppID() async throws -> [String: String] {
+        var mapping: [String: String] = [:]
+        var response: APIListResponse<CiProduct> = try await client.get(
+            path: "/v1/ciProducts",
+            queryItems: [
+                URLQueryItem(name: "filter[productType]", value: "APP"),
+                URLQueryItem(name: "include", value: "app"),
+                URLQueryItem(name: "fields[ciProducts]", value: "name,productType,app"),
+                URLQueryItem(name: "fields[apps]", value: "bundleId"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
+        )
+        while true {
+            for product in response.data {
+                if let appID = product.relationships?.app?.data?.id {
+                    mapping[appID] = product.id
+                }
+            }
+            guard let nextString = response.links?.next, let nextURL = URL(string: nextString) else {
+                break
+            }
+            response = try await client.get(url: nextURL)
+        }
+        productIDByAppID = mapping
+        return mapping
     }
 
     // MARK: - Workflows
 
     func listWorkflows(forProductID productID: String) async throws -> [CiWorkflow] {
         let response: APIListResponse<CiWorkflow> = try await client.get(
-            path: "/v1/ciProducts/\(productID)/workflows"
+            path: "/v1/ciProducts/\(productID)/workflows",
+            queryItems: [
+                URLQueryItem(name: "include", value: "repository"),
+                URLQueryItem(name: "fields[ciWorkflows]", value: Self.workflowFields),
+                URLQueryItem(name: "fields[scmRepositories]", value: "repositoryName"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
         )
         return response.data
     }
@@ -39,7 +88,11 @@ actor AppStoreConnectAPI {
     func getWorkflow(id: String) async throws -> CiWorkflow {
         let response: APIResponse<CiWorkflow> = try await client.get(
             path: "/v1/ciWorkflows/\(id)",
-            queryItems: [URLQueryItem(name: "include", value: "repository")]
+            queryItems: [
+                URLQueryItem(name: "include", value: "repository"),
+                URLQueryItem(name: "fields[ciWorkflows]", value: Self.workflowFields),
+                URLQueryItem(name: "fields[scmRepositories]", value: "repositoryName")
+            ]
         )
         return response.data
     }
@@ -54,7 +107,11 @@ actor AppStoreConnectAPI {
     func listBuildRuns(forProductID productID: String, limit: Int = 50) async throws -> [CiBuildRun] {
         let response: APIListResponse<CiBuildRun> = try await client.get(
             path: "/v1/ciProducts/\(productID)/buildRuns",
-            queryItems: [URLQueryItem(name: "limit", value: "\(limit)")]
+            queryItems: [
+                URLQueryItem(name: "limit", value: "\(limit)"),
+                URLQueryItem(name: "sort", value: "-number"),
+                URLQueryItem(name: "fields[ciBuildRuns]", value: Self.buildRunFields)
+            ]
         )
         return response.data
     }
@@ -62,13 +119,20 @@ actor AppStoreConnectAPI {
     func listBuildRuns(forWorkflowID workflowID: String, limit: Int = 25) async throws -> (runs: [CiBuildRun], branchNames: [String: String]) {
         let response: APIListResponseWithIncludes<CiBuildRun, GitReference> = try await client.get(
             path: "/v1/ciWorkflows/\(workflowID)/buildRuns",
-            queryItems: [URLQueryItem(name: "limit", value: "\(limit)"),
-                         URLQueryItem(name: "sort", value: "-number"),
-                         URLQueryItem(name: "include", value: "sourceBranchOrTag")]
+            queryItems: [
+                URLQueryItem(name: "limit", value: "\(limit)"),
+                URLQueryItem(name: "sort", value: "-number"),
+                URLQueryItem(name: "include", value: "sourceBranchOrTag"),
+                URLQueryItem(name: "fields[ciBuildRuns]", value: Self.buildRunFields),
+                URLQueryItem(name: "fields[scmGitReferences]", value: "name,kind")
+            ]
         )
         // Map git reference ID → branch/tag name
         var branchNames: [String: String] = [:]
-        let refsByID = Dictionary(uniqueKeysWithValues: response.included.map { ($0.id, $0) })
+        let refsByID = Dictionary(
+            response.included.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for buildRun in response.data {
             if let refID = buildRun.relationships?.sourceBranchOrTag?.data?.id,
                let ref = refsByID[refID] {
@@ -78,30 +142,23 @@ actor AppStoreConnectAPI {
         return (response.data, branchNames)
     }
 
+    /// The most recent build run for a known Xcode Cloud product, fetched in a single request.
+    func latestBuildRun(forProductID productID: String) async throws -> CiBuildRun? {
+        try await listBuildRuns(forProductID: productID, limit: 1).first
+    }
+
     /// The most recently created build run across all of an app's workflows.
     /// Returns nil when the app has Xcode Cloud set up but no builds yet; throws
     /// `APIError.notFound` when the app has no Xcode Cloud product.
     func latestBuildRun(forAppID appID: String) async throws -> CiBuildRun? {
-        let product = try await getCiProduct(forAppID: appID)
-        let workflows = try await listWorkflows(forProductID: product.id)
-        // Workflows are fetched one at a time: apps have only a few, and callers already
-        // load several apps in parallel, so a task group nested in theirs buys little.
-        var latest: CiBuildRun?
-        for workflow in workflows {
-            guard let run = try await listBuildRuns(forWorkflowID: workflow.id, limit: 1).runs.first else {
-                continue
-            }
-            // ISO 8601 timestamps in the same format compare correctly as strings.
-            if latest == nil || (run.attributes.createdDate ?? "") > (latest?.attributes.createdDate ?? "") {
-                latest = run
-            }
-        }
-        return latest
+        let productID = try await getCiProductID(forAppID: appID)
+        return try await latestBuildRun(forProductID: productID)
     }
 
     func getBuildRun(id: String) async throws -> CiBuildRun {
         let response: APIResponse<CiBuildRun> = try await client.get(
-            path: "/v1/ciBuildRuns/\(id)"
+            path: "/v1/ciBuildRuns/\(id)",
+            queryItems: [URLQueryItem(name: "fields[ciBuildRuns]", value: Self.buildRunFields)]
         )
         return response.data
     }
@@ -202,7 +259,10 @@ actor AppStoreConnectAPI {
 
     func listBuildActions(forBuildRunID buildRunID: String) async throws -> [CiBuildAction] {
         let response: APIListResponse<CiBuildAction> = try await client.get(
-            path: "/v1/ciBuildRuns/\(buildRunID)/actions"
+            path: "/v1/ciBuildRuns/\(buildRunID)/actions",
+            queryItems: [
+                URLQueryItem(name: "fields[ciBuildActions]", value: "name,actionType,executionProgress,completionStatus,startedDate,finishedDate,issueCounts")
+            ]
         )
         return response.data
     }
@@ -212,7 +272,10 @@ actor AppStoreConnectAPI {
     func listIssues(forBuildActionID actionID: String) async throws -> [CiIssue] {
         let response: APIListResponse<CiIssue> = try await client.get(
             path: "/v1/ciBuildActions/\(actionID)/issues",
-            queryItems: [URLQueryItem(name: "limit", value: "200")]
+            queryItems: [
+                URLQueryItem(name: "fields[ciIssues]", value: "issueType,message,fileSource,category"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
         )
         return response.data
     }
@@ -221,7 +284,11 @@ actor AppStoreConnectAPI {
 
     func listArtifacts(forBuildActionID actionID: String) async throws -> [CiArtifact] {
         let response: APIListResponse<CiArtifact> = try await client.get(
-            path: "/v1/ciBuildActions/\(actionID)/artifacts"
+            path: "/v1/ciBuildActions/\(actionID)/artifacts",
+            queryItems: [
+                URLQueryItem(name: "fields[ciArtifacts]", value: "fileName,fileSize,downloadUrl"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
         )
         return response.data
     }
@@ -235,7 +302,10 @@ actor AppStoreConnectAPI {
     func listGitReferences(forRepositoryID repoID: String) async throws -> [GitReference] {
         let response: APIListResponse<GitReference> = try await client.get(
             path: "/v1/scmRepositories/\(repoID)/gitReferences",
-            queryItems: [URLQueryItem(name: "limit", value: "200")]
+            queryItems: [
+                URLQueryItem(name: "fields[scmGitReferences]", value: "name,kind,isDeleted"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
         )
         return response.data
     }
@@ -245,7 +315,10 @@ actor AppStoreConnectAPI {
     func listPullRequests(forRepositoryID repoID: String) async throws -> [ScmPullRequest] {
         let response: APIListResponse<ScmPullRequest> = try await client.get(
             path: "/v1/scmRepositories/\(repoID)/pullRequests",
-            queryItems: [URLQueryItem(name: "limit", value: "200")]
+            queryItems: [
+                URLQueryItem(name: "fields[scmPullRequests]", value: "title,number,webUrl,sourceBranchName,destinationBranchName,isClosed,isCrossRepository"),
+                URLQueryItem(name: "limit", value: "200")
+            ]
         )
         return response.data
     }
