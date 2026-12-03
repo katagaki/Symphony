@@ -127,9 +127,7 @@ struct WorkflowsView: View {
     @ViewBuilder
     private func workflowSection(workflow: CiWorkflow, manager: WorkflowsManager) -> some View {
         Section {
-            let builds = (manager.buildRunsByWorkflow[workflow.id] ?? []).sorted {
-                    ($0.attributes.number ?? 0) > ($1.attributes.number ?? 0)
-                }
+            let builds = manager.buildRunsByWorkflow[workflow.id] ?? []
             if manager.isLoadingBuilds {
                 ProgressView()
                     .frame(maxWidth: .infinity)

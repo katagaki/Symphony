@@ -43,8 +43,10 @@ final class BuildRunManager {
             actions = DemoData.buildActions(forBuildRunID: id)
         } else if let api {
             do {
-                buildRun = try await api.getBuildRun(id: id)
-                actions = try await api.listBuildActions(forBuildRunID: id)
+                async let fetchedRun = api.getBuildRun(id: id)
+                async let fetchedActions = api.listBuildActions(forBuildRunID: id)
+                buildRun = try await fetchedRun
+                actions = try await fetchedActions
             } catch {
                 self.error = error.localizedDescription
             }
@@ -58,8 +60,10 @@ final class BuildRunManager {
         guard let api else { return }
         isRefreshing = true
         do {
-            buildRun = try await api.getBuildRun(id: id)
-            actions = try await api.listBuildActions(forBuildRunID: id)
+            async let fetchedRun = api.getBuildRun(id: id)
+            async let fetchedActions = api.listBuildActions(forBuildRunID: id)
+            buildRun = try await fetchedRun
+            actions = try await fetchedActions
             error = nil
         } catch {
             // Keep showing existing data; only surface the error if we have nothing.
@@ -71,16 +75,23 @@ final class BuildRunManager {
     }
 
     /// Loads the branches, tags, and open pull requests a build can be started from.
-    func loadBuildSources(workflowID: String) async {
+    func loadBuildSources(workflow: CiWorkflow) async {
         if isDemoMode { return }
         guard let api else { return }
         isLoadingSources = true
         do {
-            if let repoID = try await api.getWorkflowRepositoryID(workflowID: workflowID) {
-                gitReferences = try await api.listGitReferences(forRepositoryID: repoID)
+            let repoID: String?
+            if let existingRepoID = workflow.relationships?.repository?.data?.id {
+                repoID = existingRepoID
+            } else {
+                repoID = try await api.getWorkflowRepositoryID(workflowID: workflow.id)
+            }
+            if let repoID {
+                async let fetchedRefs = api.listGitReferences(forRepositoryID: repoID)
                 // Pull requests are optional; a failure here shouldn't block branch selection.
-                let allPullRequests = (try? await api.listPullRequests(forRepositoryID: repoID)) ?? []
-                pullRequests = allPullRequests.filter { $0.attributes.isClosed != true }
+                async let fetchedPRs: [ScmPullRequest] = (try? await api.listPullRequests(forRepositoryID: repoID)) ?? []
+                gitReferences = try await fetchedRefs
+                pullRequests = (await fetchedPRs).filter { $0.attributes.isClosed != true }
             }
         } catch {
             self.error = error.localizedDescription
@@ -159,8 +170,10 @@ final class BuildRunManager {
             if Task.isCancelled { break }
             isRefreshing = true
             do {
-                buildRun = try await api.getBuildRun(id: id)
-                actions = try await api.listBuildActions(forBuildRunID: id)
+                async let fetchedRun = api.getBuildRun(id: id)
+                async let fetchedActions = api.listBuildActions(forBuildRunID: id)
+                buildRun = try await fetchedRun
+                actions = try await fetchedActions
             } catch {
                 isRefreshing = false
                 break
@@ -193,7 +206,14 @@ final class BuildRunManager {
             return
         }
         do {
-            let actionArtifacts = try await api.listArtifacts(forBuildActionID: actionID)
+            let actionArtifacts: [CiArtifact]
+            if let cached = artifacts[actionID] {
+                actionArtifacts = cached
+            } else {
+                let fetched = try await api.listArtifacts(forBuildActionID: actionID)
+                artifacts[actionID] = fetched
+                actionArtifacts = fetched
+            }
 
             // Prefer exact .log/.log.gz matches, then fall back to filenames containing "log"
             let logArtifact = actionArtifacts.first(where: {
@@ -208,18 +228,10 @@ final class BuildRunManager {
                let url = URL(string: urlString) {
                 let data = try await api.downloadArtifact(url: url)
 
-                // Try ZIP extraction first (crash log bundles are ZIP archives)
-                if let text = Self.extractTextFromZip(data: data) {
-                    logText = text
-                // Try decompressing as gzip
-                } else if let decompressed = Self.decompressGzip(data: data),
-                          let text = String(data: decompressed, encoding: .utf8) {
-                    logText = text
-                } else if let text = String(data: data, encoding: .utf8) {
-                    logText = text
-                } else {
-                    logText = String(data: data, encoding: .isoLatin1) ?? "Unable to decode log content."
-                }
+                // Decompress and decode off the main actor so large logs don't stall the UI.
+                logText = await Task.detached(priority: .userInitiated) {
+                    Self.decodeLogText(from: data)
+                }.value
             } else {
                 logText = "No log artifacts found for this action."
             }
@@ -229,9 +241,24 @@ final class BuildRunManager {
         isLoadingLog = false
     }
 
+    private nonisolated static func decodeLogText(from data: Data) -> String {
+        // Try ZIP extraction first (crash log bundles are ZIP archives)
+        if let text = extractTextFromZip(data: data) {
+            return text
+        // Try decompressing as gzip
+        } else if let decompressed = decompressGzip(data: data),
+                  let text = String(data: decompressed, encoding: .utf8) {
+            return text
+        } else if let text = String(data: data, encoding: .utf8) {
+            return text
+        } else {
+            return String(data: data, encoding: .isoLatin1) ?? "Unable to decode log content."
+        }
+    }
+
     // MARK: - ZIP Extraction
 
-    private static func extractTextFromZip(data: Data) -> String? {
+    private nonisolated static func extractTextFromZip(data: Data) -> String? {
         // Check for ZIP magic number (PK\x03\x04)
         guard data.count >= 22,
               data[data.startIndex] == 0x50,
@@ -341,18 +368,18 @@ final class BuildRunManager {
         }.joined(separator: "\n\n")
     }
 
-    private static func readUInt16(_ data: Data, at offset: Int) -> UInt16 {
+    private nonisolated static func readUInt16(_ data: Data, at offset: Int) -> UInt16 {
         UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
     }
 
-    private static func readUInt32(_ data: Data, at offset: Int) -> UInt32 {
+    private nonisolated static func readUInt32(_ data: Data, at offset: Int) -> UInt32 {
         UInt32(data[offset])
             | (UInt32(data[offset + 1]) << 8)
             | (UInt32(data[offset + 2]) << 16)
             | (UInt32(data[offset + 3]) << 24)
     }
 
-    private static func decompressRawDeflate(data: Data) -> Data? {
+    private nonisolated static func decompressRawDeflate(data: Data) -> Data? {
         guard !data.isEmpty else { return nil }
 
         let bufferSize = 65536
@@ -367,14 +394,14 @@ final class BuildRunManager {
         guard initStatus == COMPRESSION_STATUS_OK else { return nil }
         defer { compression_stream_destroy(&stream) }
 
-        let sourceArray = Array(data)
         var decompressed = Data()
+        decompressed.reserveCapacity(data.count * 2)
 
-        sourceArray.withUnsafeBufferPointer { sourceBuffer in
-            guard let sourcePointer = sourceBuffer.baseAddress else { return }
+        data.withUnsafeBytes { rawBuffer in
+            guard let sourcePointer = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
 
             stream.src_ptr = sourcePointer
-            stream.src_size = sourceBuffer.count
+            stream.src_size = rawBuffer.count
             stream.dst_ptr = destinationBuffer
             stream.dst_size = bufferSize
 
@@ -405,59 +432,14 @@ final class BuildRunManager {
 
     // MARK: - Gzip Decompression
 
-    private static func decompressGzip(data: Data) -> Data? {
+    private nonisolated static func decompressGzip(data: Data) -> Data? {
         // Check for gzip magic number
         guard data.count >= 10, data[data.startIndex] == 0x1f, data[data.startIndex + 1] == 0x8b else {
             return nil
         }
 
-        let bufferSize = 65536
-        let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
-        defer { destinationBuffer.deallocate() }
-
-        var stream = compression_stream(dst_ptr: destinationBuffer, dst_size: bufferSize, src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!, src_size: 0, state: nil)
-        let initStatus = compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
-        guard initStatus == COMPRESSION_STATUS_OK else { return nil }
-        defer { compression_stream_destroy(&stream) }
-
         // Skip gzip header (minimum 10 bytes)
-        let headerSize = 10
-        let sourceData = data.dropFirst(headerSize)
-        let sourceArray = Array(sourceData)
-
-        var decompressed = Data()
-
-        sourceArray.withUnsafeBufferPointer { sourceBuffer in
-            guard let sourcePointer = sourceBuffer.baseAddress else { return }
-
-            stream.src_ptr = sourcePointer
-            stream.src_size = sourceBuffer.count
-            stream.dst_ptr = destinationBuffer
-            stream.dst_size = bufferSize
-
-            while true {
-                let status = compression_stream_process(&stream, 0)
-
-                switch status {
-                case COMPRESSION_STATUS_OK:
-                    let outputSize = bufferSize - stream.dst_size
-                    if outputSize > 0 {
-                        decompressed.append(destinationBuffer, count: outputSize)
-                    }
-                    stream.dst_ptr = destinationBuffer
-                    stream.dst_size = bufferSize
-                case COMPRESSION_STATUS_END:
-                    let outputSize = bufferSize - stream.dst_size
-                    if outputSize > 0 {
-                        decompressed.append(destinationBuffer, count: outputSize)
-                    }
-                    return
-                default:
-                    return
-                }
-            }
-        }
-
-        return decompressed.isEmpty ? nil : decompressed
+        let sourceData = data.dropFirst(10)
+        return decompressRawDeflate(data: sourceData)
     }
 }

@@ -6,8 +6,20 @@ struct WorkflowDetailView: View {
     let api: AppStoreConnectAPI?
     let isDemoMode: Bool
     @State private var detailedWorkflow: CiWorkflow?
-    @State private var isLoading = true
+    @State private var isLoading = false
     @State private var error: String?
+
+    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
 
     init(workflow: CiWorkflow, api: AppStoreConnectAPI) {
         self.workflow = workflow
@@ -102,37 +114,23 @@ struct WorkflowDetailView: View {
     }
 
     private func loadWorkflow() async {
-        isLoading = true
         error = nil
         if isDemoMode {
             detailedWorkflow = workflow
         } else if let api {
-            do {
-                detailedWorkflow = try await api.getWorkflow(id: workflow.id)
-            } catch {
-                self.error = error.localizedDescription
+            // Render the already-loaded workflow immediately and refresh in the background.
+            if let fetched = try? await api.getWorkflow(id: workflow.id) {
+                detailedWorkflow = fetched
             }
         }
         isLoading = false
     }
 
     private static func formatDate(_ dateString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: dateString) {
-            let displayFormatter = DateFormatter()
-            displayFormatter.dateStyle = .medium
-            displayFormatter.timeStyle = .short
-            return displayFormatter.string(from: date)
+        guard let date = isoFormatterWithFractional.date(from: dateString)
+                ?? isoFormatter.date(from: dateString) else {
+            return dateString
         }
-        // Try without fractional seconds
-        formatter.formatOptions = [.withInternetDateTime]
-        if let date = formatter.date(from: dateString) {
-            let displayFormatter = DateFormatter()
-            displayFormatter.dateStyle = .medium
-            displayFormatter.timeStyle = .short
-            return displayFormatter.string(from: date)
-        }
-        return dateString
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 }
