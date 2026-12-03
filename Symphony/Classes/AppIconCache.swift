@@ -1,20 +1,21 @@
 import Foundation
 import SwiftUI
+import UIKit
 
-/// Caches app icon URLs. Icons come from the app's latest uploaded build, preferring iOS
-/// builds for multiplatform apps, falling back to the iTunes lookup API for apps that have never had a build icon. Build lookups count
-/// toward the App Store Connect hourly quota, so they are rate limited and skipped
-/// entirely when the quota runs low.
+/// Caches app icon URLs and decoded icon images. Icons come from the app's latest uploaded build,
+/// preferring iOS builds for multiplatform apps, falling back to the iTunes lookup API for apps
+/// that have never had a build icon. Build lookups count toward the App Store Connect hourly quota,
+/// so they are rate limited and skipped entirely when the quota runs low.
 @Observable
 final class AppIconCache {
     static let shared = AppIconCache()
 
-    private enum Source: String, Codable {
+    private nonisolated enum Source: String, Codable, Sendable {
         case build
         case iTunes
     }
 
-    private struct CacheEntry: Codable {
+    private nonisolated struct CacheEntry: Codable, Sendable {
         /// nil when no icon was found, so the lookup isn't repeated on every appearance.
         var urlString: String?
         var fetchedAt: Date
@@ -30,9 +31,29 @@ final class AppIconCache {
     }
 
     private var entries: [String: CacheEntry] = [:]
-    private var inFlight: [String: Task<Void, Never>] = [:]
-    private var lastBuildAttempt: [String: Date] = [:]
-    private let cacheURL: URL
+    @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private var inFlight: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var inFlightImages: [URL: Task<UIImage?, Never>] = [:]
+    @ObservationIgnored private var lastBuildAttempt: [String: Date] = [:]
+    @ObservationIgnored private var pendingSaveTask: Task<Void, Never>?
+    @ObservationIgnored private let plistURL: URL
+    @ObservationIgnored private let legacyJSONURL: URL
+    @ObservationIgnored private let imageCache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 200
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
+    @ObservationIgnored private let imageSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = 12
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.urlCache = URLCache(
+            memoryCapacity: 16 * 1024 * 1024,
+            diskCapacity: 64 * 1024 * 1024
+        )
+        return URLSession(configuration: configuration)
+    }()
 
     private let iconSize = 512
     private let iTunesTTL: TimeInterval = 24 * 3600
@@ -46,20 +67,90 @@ final class AppIconCache {
     private let processingGracePeriod: TimeInterval = 2 * 3600
     private let maxAge: TimeInterval = 7 * 24 * 3600 // Drop iTunes entries untouched for a week.
 
+    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
     private init() {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        cacheURL = caches.appendingPathComponent("AppIconCache.json")
-        loadFromDisk()
-        pruneExpired()
+        plistURL = CacheStorage.cachesDirectory.appendingPathComponent("AppIconCache.plist")
+        legacyJSONURL = CacheStorage.cachesDirectory.appendingPathComponent("AppIconCache.json")
+    }
+
+    /// Loads cached icon metadata off the main thread at app launch.
+    func preload() {
+        guard !isLoaded else { return }
+        let plistURL = self.plistURL
+        let legacyJSONURL = self.legacyJSONURL
+        Task.detached(priority: .userInitiated) {
+            let loaded = CacheStorage.load([String: CacheEntry].self, plistURL: plistURL, legacyJSONURL: legacyJSONURL)
+            await MainActor.run {
+                guard !self.isLoaded else { return }
+                if let loaded {
+                    self.entries = loaded.value
+                }
+                self.isLoaded = true
+                let pruned = self.pruneExpired()
+                if loaded?.migrated == true || pruned {
+                    self.scheduleSave()
+                }
+            }
+        }
     }
 
     /// The cached icon URL. Views reading this re-render when the icon changes.
     func cachedIconURL(forBundleID bundleId: String) -> URL? {
-        entries[bundleId]?.urlString.flatMap(URL.init(string:))
+        ensureLoaded()
+        return entries[bundleId]?.urlString.flatMap(URL.init(string:))
+    }
+
+    /// Synchronously returns an already-decoded icon image from the in-memory cache.
+    func cachedImage(for url: URL) -> UIImage? {
+        imageCache.object(forKey: url as NSURL)
+    }
+
+    /// Loads, decodes off-main-actor, and caches the icon image for a URL.
+    func loadImage(for url: URL) async -> UIImage? {
+        if let cached = imageCache.object(forKey: url as NSURL) {
+            return cached
+        }
+        if let existing = inFlightImages[url] {
+            return await existing.value
+        }
+        let session = self.imageSession
+        let task = Task<UIImage?, Never> {
+            let image: UIImage? = await Task.detached(priority: .userInitiated) {
+                guard let (data, response) = try? await session.data(from: url) else { return nil }
+                if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    return nil
+                }
+                guard let decoded = UIImage(data: data) else { return nil }
+                return decoded.preparingForDisplay() ?? decoded
+            }.value
+            if let image {
+                let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+                self.imageCache.setObject(image, forKey: url as NSURL, cost: cost)
+            }
+            return image
+        }
+        inFlightImages[url] = task
+        let result = await task.value
+        if inFlightImages[url] == task {
+            inFlightImages[url] = nil
+        }
+        return result
     }
 
     /// Refreshes the app's icon if the cached one is missing or due for a recheck.
     func loadIcon(for app: CiApp, api: AppStoreConnectAPI?, forceRefresh: Bool = false) async {
+        ensureLoaded()
         await deduplicated(app.attributes.bundleId) {
             await self.refresh(app: app, api: api, forceRefresh: forceRefresh)
         }
@@ -69,6 +160,7 @@ final class AppIconCache {
     /// and if there is one, fetches the icon from the builds it uploaded. Runs already
     /// handled cost no requests, so this is safe to call on every build list refresh.
     func noteBuildRuns(_ runs: [CiBuildRun], for app: CiApp, api: AppStoreConnectAPI) {
+        ensureLoaded()
         let key = app.attributes.bundleId
         let succeeded = runs.compactMap { run -> (CiBuildRun, Date)? in
             guard run.attributes.completionStatus == .succeeded,
@@ -84,7 +176,7 @@ final class AppIconCache {
         if let checked = entry.buildsCheckedAt, checked > finishedAt.addingTimeInterval(processingGracePeriod) {
             entry.handledRunFinishedAt = finishedAt
             entries[key] = entry
-            saveToDisk()
+            scheduleSave()
             return
         }
         guard inFlight[key] == nil, canAttemptBuildFetch(key) else { return }
@@ -96,8 +188,13 @@ final class AppIconCache {
     }
 
     func clearAll() {
+        isLoaded = true
         entries.removeAll()
-        saveToDisk()
+        imageCache.removeAllObjects()
+        imageSession.configuration.urlCache?.removeAllCachedResponses()
+        pendingSaveTask?.cancel()
+        pendingSaveTask = nil
+        saveToDiskNow()
     }
 
     // MARK: - Refreshing
@@ -136,7 +233,7 @@ final class AppIconCache {
                     entry.iconIsIOS = false
                 }
                 entries[key] = entry
-                saveToDisk()
+                scheduleSave()
             } catch {
                 // Retry later; meanwhile serve whatever is cached.
             }
@@ -157,7 +254,7 @@ final class AppIconCache {
             entry.fetchedAt = .now
             entry.source = .iTunes
             entries[key] = entry
-            saveToDisk()
+            scheduleSave()
         } catch {
             // The refresh failed; keep serving the stale URL rather than dropping the icon.
         }
@@ -193,14 +290,13 @@ final class AppIconCache {
         } else if builds.isEmpty || !icons.isEmpty || !withinGracePeriod {
             // Nothing was uploaded (e.g. a test-only workflow), only other platforms' icons arrived
             // while an iOS icon is already shown, or processing never produced an icon.
-            // Nothing was uploaded (e.g. a test-only workflow), or processing never produced an icon.
             entry.handledRunFinishedAt = finishedAt
         } else {
             // Still processing; try again the next time build runs are noted.
             return
         }
         entries[key] = entry
-        saveToDisk()
+        scheduleSave()
     }
 
     private func canAttemptBuildFetch(_ key: String) -> Bool {
@@ -224,38 +320,51 @@ final class AppIconCache {
         return Date().timeIntervalSince(checked) >= interval
     }
 
-    private nonisolated static func parseDate(_ string: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: string) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: string)
+    private static func parseDate(_ string: String) -> Date? {
+        isoFormatterWithFractional.date(from: string) ?? isoFormatter.date(from: string)
     }
 
     // MARK: - Persistence
 
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: cacheURL),
-              let decoded = try? JSONDecoder().decode([String: CacheEntry].self, from: data) else {
-            return
+    private func ensureLoaded() {
+        guard !isLoaded else { return }
+        if let loaded = CacheStorage.load([String: CacheEntry].self, plistURL: plistURL, legacyJSONURL: legacyJSONURL) {
+            entries = loaded.value
+            isLoaded = true
+            let pruned = pruneExpired()
+            if loaded.migrated || pruned {
+                scheduleSave()
+            }
+        } else {
+            isLoaded = true
         }
-        entries = decoded
     }
 
-    private func saveToDisk() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: cacheURL, options: .atomic)
+    /// Coalesces rapid bursts of icon metadata updates into a single background write.
+    private func scheduleSave() {
+        pendingSaveTask?.cancel()
+        pendingSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self else { return }
+            self.saveToDiskNow()
+        }
     }
 
-    private func pruneExpired() {
+    private func saveToDiskNow() {
+        let snapshot = entries
+        CacheStorage.saveAsync(snapshot, to: plistURL, removingLegacyURL: legacyJSONURL)
+    }
+
+    @discardableResult
+    private func pruneExpired() -> Bool {
         let now = Date()
         // Build icons are never pruned: once their build ages out they can't be fetched again.
         let pruned = entries.filter {
             $0.value.source == .build || now.timeIntervalSince($0.value.fetchedAt) < maxAge
         }
-        guard pruned.count != entries.count else { return }
+        guard pruned.count != entries.count else { return false }
         entries = pruned
-        saveToDisk()
+        return true
     }
 
     // MARK: - Network
@@ -266,7 +375,7 @@ final class AppIconCache {
             string: "https://itunes.apple.com/lookup?bundleId=\(bundleId)"
         ) else { return nil }
 
-        let (data, _) = try await URLSession.shared.data(from: lookupURL)
+        let (data, _) = try await imageSession.data(from: lookupURL)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let results = json?["results"] as? [[String: Any]]
         if let artworkString = results?.first?["artworkUrl512"] as? String {

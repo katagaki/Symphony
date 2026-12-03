@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct AppRowView: View {
     let app: CiApp
@@ -66,6 +67,9 @@ struct AppIconView: View {
     var forceRefresh: Bool = false
     @Environment(AuthenticationManager.self) private var authManager
     @State private var didLoad = false
+    @State private var loadedImage: UIImage?
+    @State private var loadedURL: URL?
+    @State private var didFailImageLoad = false
 
     private var demoIconName: String? {
         DemoData.iconNames[app.attributes.bundleId]
@@ -73,6 +77,14 @@ struct AppIconView: View {
 
     private var iconURL: URL? {
         AppIconCache.shared.cachedIconURL(forBundleID: app.attributes.bundleId)
+    }
+
+    private var resolvedImage: UIImage? {
+        guard let iconURL else { return nil }
+        if let cached = AppIconCache.shared.cachedImage(for: iconURL) {
+            return cached
+        }
+        return loadedURL == iconURL ? loadedImage : nil
     }
 
     var body: some View {
@@ -84,24 +96,17 @@ struct AppIconView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .clipShape(.rect(cornerRadius: cornerRadius))
-                } else if let iconURL {
-                    AsyncImage(url: iconURL) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .clipShape(.rect(cornerRadius: cornerRadius))
-                        case .failure:
-                            placeholderIcon(cornerRadius: cornerRadius)
-                        default:
-                            ZStack(alignment: .center) {
-                                placeholderIcon(cornerRadius: cornerRadius)
-                                ProgressView()
-                            }
-                        }
+                } else if let image = resolvedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(.rect(cornerRadius: cornerRadius))
+                } else if iconURL != nil && !didFailImageLoad {
+                    ZStack(alignment: .center) {
+                        placeholderIcon(cornerRadius: cornerRadius)
+                        ProgressView()
                     }
-                } else if didLoad {
+                } else if didLoad || didFailImageLoad {
                     placeholderIcon(cornerRadius: cornerRadius)
                 } else {
                     ZStack(alignment: .center) {
@@ -116,6 +121,22 @@ struct AppIconView: View {
             if demoIconName != nil { return }
             await AppIconCache.shared.loadIcon(for: app, api: authManager.api, forceRefresh: forceRefresh)
             didLoad = true
+        }
+        .task(id: iconURL) {
+            guard demoIconName == nil, let url = iconURL else { return }
+            if let cached = AppIconCache.shared.cachedImage(for: url) {
+                loadedImage = cached
+                loadedURL = url
+                didFailImageLoad = false
+                return
+            }
+            didFailImageLoad = false
+            if let image = await AppIconCache.shared.loadImage(for: url) {
+                loadedImage = image
+                loadedURL = url
+            } else {
+                didFailImageLoad = true
+            }
         }
     }
 
