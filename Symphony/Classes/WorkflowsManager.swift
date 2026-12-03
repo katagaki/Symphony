@@ -18,7 +18,7 @@ final class WorkflowsManager {
     let api: AppStoreConnectAPI?
     let app: CiApp
     let isDemoMode: Bool
-    private var productID: String?
+    private(set) var productID: String?
     private var refreshTask: Task<Void, Never>?
 
     init(api: AppStoreConnectAPI, app: CiApp) {
@@ -225,5 +225,57 @@ final class WorkflowsManager {
     func stopAutoRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
+    }
+
+    // MARK: - Workflow Mutations
+
+    func toggleWorkflowEnabled(_ workflow: CiWorkflow) async {
+        if isDemoMode { return }
+        guard let api else { return }
+        let previousEnabled = workflow.attributes.isEnabled ?? true
+        let targetEnabled = !previousEnabled
+
+        if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+            workflows[index].attributes.isEnabled = targetEnabled
+        }
+
+        do {
+            let updated = try await api.setWorkflowEnabled(id: workflow.id, isEnabled: targetEnabled)
+            applyUpdatedWorkflow(updated)
+        } catch {
+            if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+                workflows[index].attributes.isEnabled = previousEnabled
+            }
+            self.error = error.localizedDescription
+        }
+    }
+
+    func applyUpdatedWorkflow(_ updated: CiWorkflow) {
+        if let index = workflows.firstIndex(where: { $0.id == updated.id }) {
+            var merged = updated
+            if merged.relationships?.repository == nil {
+                merged.relationships = merged.relationships ?? workflows[index].relationships
+                merged.relationships?.repository = workflows[index].relationships?.repository
+            }
+            workflows[index] = merged
+            workflows = sortedByName(workflows)
+        } else {
+            workflows = sortedByName(workflows + [updated])
+        }
+        saveCache()
+    }
+
+    func addCreatedWorkflow(_ created: CiWorkflow) {
+        workflows = sortedByName(workflows + [created])
+        if buildRunsByWorkflow[created.id] == nil {
+            buildRunsByWorkflow[created.id] = []
+        }
+        saveCache()
+    }
+
+    func removeWorkflow(id: String) {
+        workflows.removeAll { $0.id == id }
+        buildRunsByWorkflow.removeValue(forKey: id)
+        saveCache()
     }
 }

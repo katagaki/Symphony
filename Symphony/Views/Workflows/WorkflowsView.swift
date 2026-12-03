@@ -7,6 +7,7 @@ struct WorkflowsView: View {
     @State private var manager: WorkflowsManager?
     @State private var selectedWorkflow: CiWorkflow?
     @State private var selectedWorkflowForDetail: CiWorkflow?
+    @State private var showCreateWorkflow = false
     @State private var forceRefreshIcons = false
     @State private var expandedWorkflows: Set<String> = []
 
@@ -28,11 +29,20 @@ struct WorkflowsView: View {
                         }
                     }
                 } else if manager.workflows.isEmpty {
-                    ContentUnavailableView(
-                        "Workflows.NoWorkflows",
-                        systemImage: "hammer.fill",
-                        description: Text("Workflows.NoWorkflowsDescription")
-                    )
+                    ContentUnavailableView {
+                        Label("Workflows.NoWorkflows", systemImage: "hammer.fill")
+                    } description: {
+                        Text("Workflows.NoWorkflowsDescription")
+                    } actions: {
+                        if !authManager.isDemoMode, manager.productID != nil {
+                            Button {
+                                showCreateWorkflow = true
+                            } label: {
+                                Label("New Workflow", systemImage: "plus")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
                 } else {
                     List {
                         Section {
@@ -74,6 +84,16 @@ struct WorkflowsView: View {
                             }
                         }
                         .sharedBackgroundVisibility(.hidden)
+                        if !authManager.isDemoMode, manager.productID != nil {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button {
+                                    showCreateWorkflow = true
+                                } label: {
+                                    Image(systemName: "plus")
+                                }
+                                .accessibilityLabel("New Workflow")
+                            }
+                        }
                     }
                 }
             } else {
@@ -101,8 +121,29 @@ struct WorkflowsView: View {
                 WorkflowDetailView(workflow: workflow, demoMode: true)
                     .navigationTransition(.zoom(sourceID: "viewWorkflow-\(workflow.id)", in: namespace))
             } else if let api = authManager.api {
-                WorkflowDetailView(workflow: workflow, api: api)
-                    .navigationTransition(.zoom(sourceID: "viewWorkflow-\(workflow.id)", in: namespace))
+                WorkflowDetailView(
+                    workflow: workflow,
+                    api: api,
+                    onWorkflowUpdated: { updated in
+                        manager?.applyUpdatedWorkflow(updated)
+                    },
+                    onWorkflowDeleted: { deletedID in
+                        manager?.removeWorkflow(id: deletedID)
+                    }
+                )
+                .navigationTransition(.zoom(sourceID: "viewWorkflow-\(workflow.id)", in: namespace))
+            }
+        }
+        .sheet(isPresented: $showCreateWorkflow) {
+            if let api = authManager.api, let productID = manager?.productID {
+                let defaultContainer = manager?.workflows.compactMap(\.attributes.containerFilePath).first
+                WorkflowEditorView(
+                    mode: .create(productID: productID, defaultContainerPath: defaultContainer),
+                    api: api,
+                    onSaved: { created in
+                        manager?.addCreatedWorkflow(created)
+                    }
+                )
             }
         }
         .task {
@@ -180,8 +221,16 @@ struct WorkflowsView: View {
                 }
             }
         } header: {
-            HStack(alignment: .bottom) {
+            HStack(alignment: .bottom, spacing: 6) {
                 Text(workflow.attributes.name)
+                if workflow.attributes.isEnabled == false {
+                    Text("Disabled")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
                 Button {
                     selectedWorkflowForDetail = workflow
                 } label: {
@@ -190,6 +239,28 @@ struct WorkflowsView: View {
                 }
                 .tint(.primary)
                 .matchedTransitionSource(id: "viewWorkflow-\(workflow.id)", in: namespace)
+                if !authManager.isDemoMode && workflow.attributes.isLockedForEditing != true {
+                    Menu {
+                        Button {
+                            selectedWorkflowForDetail = workflow
+                        } label: {
+                            Label("Details & Edit", systemImage: "slider.horizontal.3")
+                        }
+                        Button {
+                            Task { await manager.toggleWorkflowEnabled(workflow) }
+                        } label: {
+                            if workflow.attributes.isEnabled == false {
+                                Label("Enable Workflow", systemImage: "play.circle")
+                            } else {
+                                Label("Disable Workflow", systemImage: "pause.circle")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .tint(.primary)
+                }
                 Spacer()
                 if !authManager.isDemoMode {
                     Button {
