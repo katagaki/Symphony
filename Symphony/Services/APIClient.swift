@@ -86,6 +86,21 @@ actor APIClient {
         return try decodeResponse(data)
     }
 
+    func patch<Body: Encodable & Sendable, T: Decodable & Sendable>(
+        path: String, body: Body
+    ) async throws -> T {
+        let url = baseURL.appendingPathComponent(path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try encoder.encode(body)
+
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        return try decodeResponse(data)
+    }
+
     func delete(path: String) async throws {
         let url = baseURL.appendingPathComponent(path)
         var request = URLRequest(url: url)
