@@ -123,7 +123,7 @@ actor APIClient {
             let session = self.session
             let task = Task<Data, Error> {
                 let (data, response) = try await session.data(for: request)
-                try await self.validateResponse(response, data: data)
+                try self.validateResponse(response, data: data)
                 return data
             }
             inFlightGets[url] = task
