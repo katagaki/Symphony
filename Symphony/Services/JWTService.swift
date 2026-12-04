@@ -22,7 +22,14 @@ nonisolated enum JWTService {
         privateKeyPEM: String
     ) throws -> String {
         let privateKey = try parsePrivateKey(from: privateKeyPEM)
+        return try generateToken(issuerID: issuerID, keyID: keyID, privateKey: privateKey)
+    }
 
+    nonisolated static func generateToken(
+        issuerID: String,
+        keyID: String,
+        privateKey: P256.Signing.PrivateKey
+    ) throws -> String {
         let header = try base64URLEncode(json: [
             "alg": "ES256",
             "kid": keyID,
@@ -48,7 +55,7 @@ nonisolated enum JWTService {
         return "\(header).\(payload).\(signatureB64)"
     }
 
-    private nonisolated static func parsePrivateKey(from pem: String) throws -> P256.Signing.PrivateKey {
+    nonisolated static func parsePrivateKey(from pem: String) throws -> P256.Signing.PrivateKey {
         let stripped = pem
             .replacingOccurrences(of: "-----BEGIN PRIVATE KEY-----", with: "")
             .replacingOccurrences(of: "-----END PRIVATE KEY-----", with: "")

@@ -15,55 +15,105 @@ final class WorkflowCache {
     static let shared = WorkflowCache()
 
     private var entries: [String: CachedAppWorkflows] = [:]
-    private let cacheURL: URL
+    private var loadedAppIDs: Set<String> = []
+    private var didLoadAllShards = false
+    private var didCheckLegacyMigration = false
+    private let shardsDirectory: URL
+    private let legacyJSONURL: URL
 
     private init() {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        cacheURL = caches.appendingPathComponent("WorkflowCache.json")
-        loadFromDisk()
+        shardsDirectory = CacheStorage.cachesDirectory.appendingPathComponent("WorkflowCache", isDirectory: true)
+        legacyJSONURL = CacheStorage.cachesDirectory.appendingPathComponent("WorkflowCache.json")
     }
 
+    /// Loads only the requested app's shard from disk, avoiding decoding other apps' build histories.
     func load(forAppID appID: String) -> CachedAppWorkflows? {
-        entries[appID]
+        migrateLegacyIfNeeded()
+        if loadedAppIDs.contains(appID) {
+            return entries[appID]
+        }
+        loadedAppIDs.insert(appID)
+        if let decoded = CacheStorage.decodeBinaryPlist(CachedAppWorkflows.self, from: shardURL(for: appID)) {
+            entries[appID] = decoded
+            return decoded
+        }
+        return nil
     }
 
     /// Every cached workflow, paired with the ID of the app it belongs to.
     func allWorkflows() -> [(appID: String, workflow: CiWorkflow)] {
-        entries.flatMap { appID, cached in
+        loadAllShardsIfNeeded()
+        return entries.flatMap { appID, cached in
             cached.workflows.map { (appID, $0) }
         }
     }
 
     func save(_ cached: CachedAppWorkflows, forAppID appID: String) {
+        migrateLegacyIfNeeded()
         entries[appID] = cached
-        saveToDisk()
+        loadedAppIDs.insert(appID)
+        CacheStorage.saveAsync(cached, to: shardURL(for: appID))
     }
 
     func remove(forAppIDs appIDs: [String]) {
         guard !appIDs.isEmpty else { return }
+        migrateLegacyIfNeeded()
         for appID in appIDs {
             entries.removeValue(forKey: appID)
+            loadedAppIDs.insert(appID)
+            CacheStorage.removeFileAsync(at: shardURL(for: appID))
         }
-        saveToDisk()
     }
 
     func clearAll() {
+        didCheckLegacyMigration = true
+        didLoadAllShards = true
         entries.removeAll()
-        saveToDisk()
+        loadedAppIDs.removeAll()
+        CacheStorage.removeDirectoryAsync(at: shardsDirectory)
+        CacheStorage.removeFileAsync(at: legacyJSONURL)
     }
 
     // MARK: - Persistence
 
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: cacheURL),
-              let decoded = try? JSONDecoder().decode([String: CachedAppWorkflows].self, from: data) else {
-            return
-        }
-        entries = decoded
+    private func shardURL(for appID: String) -> URL {
+        // App Store Connect IDs are alphanumeric, but sanitize defensively.
+        let safeID = appID.replacingOccurrences(of: "/", with: "_")
+        return shardsDirectory.appendingPathComponent("\(safeID).plist")
     }
 
-    private func saveToDisk() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: cacheURL, options: .atomic)
+    private func migrateLegacyIfNeeded() {
+        guard !didCheckLegacyMigration else { return }
+        didCheckLegacyMigration = true
+        guard FileManager.default.fileExists(atPath: legacyJSONURL.path),
+              let legacy = CacheStorage.decodeJSON([String: CachedAppWorkflows].self, from: legacyJSONURL) else {
+            return
+        }
+        for (appID, cached) in legacy {
+            entries[appID] = cached
+            loadedAppIDs.insert(appID)
+            CacheStorage.saveAsync(cached, to: shardURL(for: appID))
+        }
+        CacheStorage.removeFileAsync(at: legacyJSONURL)
+    }
+
+    private func loadAllShardsIfNeeded() {
+        migrateLegacyIfNeeded()
+        guard !didLoadAllShards else { return }
+        didLoadAllShards = true
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: shardsDirectory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for fileURL in files where fileURL.pathExtension == "plist" {
+            let appID = fileURL.deletingPathExtension().lastPathComponent
+            if loadedAppIDs.contains(appID) { continue }
+            loadedAppIDs.insert(appID)
+            if let decoded = CacheStorage.decodeBinaryPlist(CachedAppWorkflows.self, from: fileURL) {
+                entries[appID] = decoded
+            }
+        }
     }
 }

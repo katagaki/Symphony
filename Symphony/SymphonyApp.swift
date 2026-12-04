@@ -17,6 +17,10 @@ struct SymphonyApp: App {
         _authManager = State(initialValue: authManager)
         // Share the live accounts with App Intents so shortcuts act on the selected account.
         AppDependencyManager.shared.add(dependency: authManager)
+        // Warm disk caches off the main thread so the first screen renders immediately from memory.
+        AppListCache.shared.preload()
+        LatestBuildCache.shared.preload()
+        AppIconCache.shared.preload()
     }
 
     var body: some Scene {

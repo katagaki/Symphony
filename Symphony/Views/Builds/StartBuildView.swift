@@ -93,7 +93,7 @@ struct StartBuildView: View {
                 }
             }
             .task {
-                await manager.loadBuildSources(workflowID: workflow.id)
+                await manager.loadBuildSources(workflow: workflow)
             }
         }
         .presentationDetents([.medium])

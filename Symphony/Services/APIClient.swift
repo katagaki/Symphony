@@ -1,13 +1,20 @@
+import CryptoKit
 import Foundation
 
 actor APIClient {
     private let baseURL = URL(string: "https://api.appstoreconnect.apple.com")!
     private var cachedToken: String?
     private var tokenExpiration: Date?
+    private var cachedPrivateKey: P256.Signing.PrivateKey?
 
     private let issuerID: String
     private let keyID: String
     private let privateKey: String
+
+    private let session: URLSession
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+    private var inFlightGets: [URL: Task<Data, Error>] = [:]
 
     // Hourly quota reported by the X-Rate-Limit header on every response.
     private var rateLimitPerHour: Int?
@@ -18,16 +25,33 @@ actor APIClient {
         self.issuerID = credentials.issuerID
         self.keyID = credentials.keyID
         self.privateKey = credentials.privateKey
+
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = 12
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 120
+        configuration.urlCache = URLCache(
+            memoryCapacity: 16 * 1024 * 1024,
+            diskCapacity: 64 * 1024 * 1024
+        )
+        self.session = URLSession(configuration: configuration)
     }
 
     private func getToken() throws -> String {
         if let token = cachedToken, let exp = tokenExpiration, Date() < exp {
             return token
         }
+        let key: P256.Signing.PrivateKey
+        if let cachedPrivateKey {
+            key = cachedPrivateKey
+        } else {
+            key = try JWTService.parsePrivateKey(from: privateKey)
+            cachedPrivateKey = key
+        }
         let token = try JWTService.generateToken(
             issuerID: issuerID,
             keyID: keyID,
-            privateKeyPEM: privateKey
+            privateKey: key
         )
         cachedToken = token
         tokenExpiration = Date().addingTimeInterval(1080) // Refresh 2 min before expiry
@@ -55,9 +79,24 @@ actor APIClient {
         request.httpMethod = "POST"
         request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(body)
+        request.httpBody = try encoder.encode(body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        return try decodeResponse(data)
+    }
+
+    func patch<Body: Encodable & Sendable, T: Decodable & Sendable>(
+        path: String, body: Body
+    ) async throws -> T {
+        let url = baseURL.appendingPathComponent(path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try encoder.encode(body)
+
+        let (data, response) = try await session.data(for: request)
         try validateResponse(response, data: data)
         return try decodeResponse(data)
     }
@@ -68,7 +107,7 @@ actor APIClient {
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
@@ -83,18 +122,33 @@ actor APIClient {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         try validateResponse(response, data: data)
         return data
     }
 
     private func performRequest<T: Decodable & Sendable>(url: URL) async throws -> T {
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        try validateResponse(response, data: data)
+        let data: Data
+        if let existing = inFlightGets[url] {
+            data = try await existing.value
+        } else {
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let session = self.session
+            let task = Task<Data, Error> {
+                let (data, response) = try await session.data(for: request)
+                try self.validateResponse(response, data: data)
+                return data
+            }
+            inFlightGets[url] = task
+            defer {
+                if inFlightGets[url] == task {
+                    inFlightGets[url] = nil
+                }
+            }
+            data = try await task.value
+        }
         return try decodeResponse(data)
     }
 
@@ -131,7 +185,6 @@ actor APIClient {
     }
 
     private func decodeResponse<T: Decodable>(_ data: Data) throws -> T {
-        let decoder = JSONDecoder()
         do {
             return try decoder.decode(T.self, from: data)
         } catch {

@@ -5,14 +5,38 @@ struct WorkflowDetailView: View {
     let workflow: CiWorkflow
     let api: AppStoreConnectAPI?
     let isDemoMode: Bool
-    @State private var detailedWorkflow: CiWorkflow?
-    @State private var isLoading = true
+    var onWorkflowUpdated: ((CiWorkflow) -> Void)?
+    var onWorkflowDeleted: ((String) -> Void)?
+
+    @State private var detail: CiWorkflowDetail?
+    @State private var isLoadingDetail = false
+    @State private var isTogglingEnabled = false
+    @State private var showEditor = false
     @State private var error: String?
 
-    init(workflow: CiWorkflow, api: AppStoreConnectAPI) {
+    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    init(
+        workflow: CiWorkflow,
+        api: AppStoreConnectAPI,
+        onWorkflowUpdated: ((CiWorkflow) -> Void)? = nil,
+        onWorkflowDeleted: ((String) -> Void)? = nil
+    ) {
         self.workflow = workflow
         self.api = api
         self.isDemoMode = false
+        self.onWorkflowUpdated = onWorkflowUpdated
+        self.onWorkflowDeleted = onWorkflowDeleted
     }
 
     init(workflow: CiWorkflow, demoMode: Bool) {
@@ -21,73 +45,162 @@ struct WorkflowDetailView: View {
         self.isDemoMode = true
     }
 
+    private var currentWorkflow: CiWorkflow {
+        detail?.workflow ?? workflow
+    }
+
+    private var canEdit: Bool {
+        !isDemoMode && api != nil && currentWorkflow.attributes.isLockedForEditing != true
+    }
+
     var body: some View {
+        let wf = currentWorkflow
         NavigationStack {
-            Group {
-                if isLoading {
-                    ProgressView("Workflow.Detail.Loading")
-                } else if let error {
-                    ContentUnavailableView {
-                        Label("Workflows.FailedToLoad", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(error)
-                    } actions: {
-                        Button("Shared.Retry") {
-                            Task { await loadWorkflow() }
+            List {
+                if let error {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                Section("Workflow.Detail.General") {
+                    LabeledContent("Workflow.Detail.Name", value: wf.attributes.name)
+                    if let description = wf.attributes.description, !description.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Workflow.Detail.Description")
+                                .foregroundStyle(.secondary)
+                            Text(description)
                         }
                     }
-                } else {
-                    let wf = detailedWorkflow ?? workflow
-                    List {
-                        Section("Workflow.Detail.General") {
-                            LabeledContent("Workflow.Detail.Name", value: wf.attributes.name)
-                            if let description = wf.attributes.description, !description.isEmpty {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Workflow.Detail.Description")
+                    if let container = wf.attributes.containerFilePath, !container.isEmpty {
+                        LabeledContent("Project", value: container)
+                    }
+                    if let repo = detail?.repository {
+                        LabeledContent("Repository", value: repo.displayName)
+                    }
+                }
+
+                Section("Workflow.Detail.Status") {
+                    Group {
+                        if canEdit {
+                            Toggle(isOn: Binding(
+                                get: { wf.attributes.isEnabled == true },
+                                set: { newValue in
+                                    Task { await setEnabled(newValue) }
+                                }
+                            )) {
+                                HStack(spacing: 8) {
+                                    Text("Workflow.Detail.Enabled")
+                                    if isTogglingEnabled {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                }
+                            }
+                            .disabled(isTogglingEnabled)
+                        } else {
+                            LabeledContent("Workflow.Detail.Enabled") {
+                                if wf.attributes.isEnabled == true {
+                                    Label("Workflow.Detail.Yes", systemImage: "checkmark.circle.fill")
+                                        .foregroundStyle(.green)
+                                        .labelStyle(.iconOnly)
+                                } else {
+                                    Label("Workflow.Detail.No", systemImage: "xmark.circle.fill")
                                         .foregroundStyle(.secondary)
-                                    Text(description)
+                                        .labelStyle(.iconOnly)
                                 }
                             }
                         }
 
-                        Section("Workflow.Detail.Status") {
-                            Group {
-                                LabeledContent("Workflow.Detail.Enabled") {
-                                    if wf.attributes.isEnabled == true {
-                                        Label("Workflow.Detail.Yes", systemImage: "checkmark.circle.fill")
-                                            .foregroundStyle(.green)
-                                            .labelStyle(.iconOnly)
-                                    } else {
-                                        Label("Workflow.Detail.No", systemImage: "xmark.circle.fill")
-                                            .foregroundStyle(.secondary)
-                                            .labelStyle(.iconOnly)
-                                    }
-                                }
-                                if wf.attributes.isLockedForEditing == true {
-                                    LabeledContent("Workflow.Detail.Locked") {
-                                        Label("Workflow.Detail.Yes", systemImage: "lock.fill")
-                                            .foregroundStyle(.orange)
-                                            .labelStyle(.iconOnly)
-                                    }
-                                }
-                            }
-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                        if let clean = wf.attributes.clean {
+                            LabeledContent("Clean Build", value: clean ? "Yes" : "No")
                         }
 
-                        if let lastModified = wf.attributes.lastModifiedDate {
-                            Section("Workflow.Detail.Activity") {
-                                LabeledContent("Workflow.Detail.LastModified") {
-                                    Text(Self.formatDate(lastModified))
-                                }
+                        if wf.attributes.isLockedForEditing == true {
+                            LabeledContent("Workflow.Detail.Locked") {
+                                Label("Workflow.Detail.Yes", systemImage: "lock.fill")
+                                    .foregroundStyle(.orange)
+                                    .labelStyle(.iconOnly)
                             }
                         }
                     }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                }
+
+                if detail?.xcodeVersion != nil || detail?.macOsVersion != nil || isLoadingDetail {
+                    Section("Environment") {
+                        if let xcode = detail?.xcodeVersion {
+                            LabeledContent("Xcode", value: xcode.displayName)
+                        }
+                        if let macOs = detail?.macOsVersion {
+                            LabeledContent("macOS", value: macOs.displayName)
+                        }
+                        if isLoadingDetail && detail?.xcodeVersion == nil && detail?.macOsVersion == nil {
+                            HStack {
+                                Text("Loading environment…")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                }
+
+                if hasStartConditions(wf) {
+                    Section("Start Conditions") {
+                        if let branch = wf.attributes.branchStartCondition {
+                            LabeledContent("Branch Changes", value: branch.source?.summaryText ?? "All")
+                        }
+                        if let tag = wf.attributes.tagStartCondition {
+                            LabeledContent("Tag Changes", value: tag.source?.summaryText ?? "All")
+                        }
+                        if let pr = wf.attributes.pullRequestStartCondition {
+                            let src = pr.source?.summaryText ?? "Any"
+                            let dst = pr.destination?.summaryText ?? "Any"
+                            LabeledContent("Pull Requests", value: "\(src) → \(dst)")
+                        }
+                        if let scheduled = wf.attributes.scheduledStartCondition {
+                            LabeledContent("Schedule", value: formatSchedule(scheduled))
+                        }
+                    }
+                }
+
+                if let actions = wf.attributes.actions, !actions.isEmpty {
+                    Section("Actions") {
+                        ForEach(actions) { action in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(action.name ?? action.actionType?.displayName ?? "Action")
+                                    .font(.headline)
+                                Text(actionSummary(action))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+
+                if let lastModified = wf.attributes.lastModifiedDate {
+                    Section("Workflow.Detail.Activity") {
+                        LabeledContent("Workflow.Detail.LastModified") {
+                            Text(Self.formatDate(lastModified))
+                        }
+                    }
                 }
             }
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .navigationTitle("Workflow.Detail.Title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if canEdit {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Edit") {
+                            showEditor = true
+                        }
+                        .disabled(isLoadingDetail && detail == nil)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) {
                         dismiss()
@@ -95,44 +208,124 @@ struct WorkflowDetailView: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showEditor) {
+            if let api {
+                let editDetail = detail ?? CiWorkflowDetail(workflow: workflow)
+                WorkflowEditorView(
+                    mode: .edit(detail: editDetail),
+                    api: api,
+                    onSaved: { updated in
+                        detail = CiWorkflowDetail(
+                            workflow: updated,
+                            xcodeVersion: detail?.xcodeVersion,
+                            macOsVersion: detail?.macOsVersion,
+                            repository: detail?.repository
+                        )
+                        onWorkflowUpdated?(updated)
+                        Task { await loadWorkflowDetail() }
+                    },
+                    onDeleted: { deletedID in
+                        onWorkflowDeleted?(deletedID)
+                        dismiss()
+                    }
+                )
+            }
+        }
         .task {
-            await loadWorkflow()
+            await loadWorkflowDetail()
         }
     }
 
-    private func loadWorkflow() async {
-        isLoading = true
-        error = nil
-        if isDemoMode {
-            detailedWorkflow = workflow
-        } else if let api {
-            do {
-                detailedWorkflow = try await api.getWorkflow(id: workflow.id)
-            } catch {
-                self.error = error.localizedDescription
-            }
+    // MARK: - Actions
+
+    private func loadWorkflowDetail() async {
+        guard !isDemoMode, let api else { return }
+        isLoadingDetail = true
+        do {
+            let fetched = try await api.getWorkflowDetail(id: workflow.id)
+            detail = fetched
+            error = nil
+        } catch {
+            // Keep showing the already-rendered summary fields; surface error only if needed.
         }
-        isLoading = false
+        isLoadingDetail = false
+    }
+
+    private func setEnabled(_ enabled: Bool) async {
+        guard let api else { return }
+        isTogglingEnabled = true
+        error = nil
+        let previous = currentWorkflow.attributes.isEnabled
+        if var existing = detail {
+            existing.workflow.attributes.isEnabled = enabled
+            detail = existing
+        }
+        do {
+            let updated = try await api.setWorkflowEnabled(id: workflow.id, isEnabled: enabled)
+            if var existing = detail {
+                existing.workflow.attributes.isEnabled = updated.attributes.isEnabled
+                existing.workflow.attributes.lastModifiedDate = updated.attributes.lastModifiedDate
+                detail = existing
+            }
+            onWorkflowUpdated?(updated)
+        } catch {
+            if var existing = detail {
+                existing.workflow.attributes.isEnabled = previous
+                detail = existing
+            }
+            self.error = error.localizedDescription
+        }
+        isTogglingEnabled = false
+    }
+
+    // MARK: - Formatting
+
+    private func hasStartConditions(_ wf: CiWorkflow) -> Bool {
+        wf.attributes.branchStartCondition != nil
+            || wf.attributes.tagStartCondition != nil
+            || wf.attributes.pullRequestStartCondition != nil
+            || wf.attributes.scheduledStartCondition != nil
+    }
+
+    private func formatSchedule(_ scheduled: CiScheduledStartCondition) -> String {
+        guard let schedule = scheduled.schedule else { return "Scheduled" }
+        var parts: [String] = []
+        if let freq = schedule.frequency {
+            parts.append(freq.displayName)
+        }
+        if let days = schedule.days, !days.isEmpty {
+            parts.append(days.map(\.shortName).joined(separator: ", "))
+        }
+        if let hour = schedule.hour {
+            let minute = schedule.minute ?? 0
+            parts.append(String(format: "%02d:%02d %@", hour, minute, schedule.timezone ?? "UTC"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func actionSummary(_ action: CiAction) -> String {
+        var parts: [String] = []
+        if let type = action.actionType {
+            parts.append(type.displayName)
+        }
+        if let platform = action.platform {
+            parts.append(platform.displayName)
+        }
+        if let scheme = action.scheme, !scheme.isEmpty {
+            parts.append("Scheme: \(scheme)")
+        }
+        if action.isRequiredToPass == true {
+            parts.append("Required")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private static func formatDate(_ dateString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: dateString) {
-            let displayFormatter = DateFormatter()
-            displayFormatter.dateStyle = .medium
-            displayFormatter.timeStyle = .short
-            return displayFormatter.string(from: date)
+        guard let date = isoFormatterWithFractional.date(from: dateString)
+                ?? isoFormatter.date(from: dateString) else {
+            return dateString
         }
-        // Try without fractional seconds
-        formatter.formatOptions = [.withInternetDateTime]
-        if let date = formatter.date(from: dateString) {
-            let displayFormatter = DateFormatter()
-            displayFormatter.dateStyle = .medium
-            displayFormatter.timeStyle = .short
-            return displayFormatter.string(from: date)
-        }
-        return dateString
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 }

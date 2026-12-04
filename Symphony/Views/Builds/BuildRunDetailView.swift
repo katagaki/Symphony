@@ -198,15 +198,22 @@ struct BuildRunDetailView: View {
         openURL(url)
     }
 
-    private func formatDate(_ isoString: String) -> String {
+    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = formatter.date(from: isoString) else {
-            formatter.formatOptions = [.withInternetDateTime]
-            guard let date = formatter.date(from: isoString) else {
-                return isoString
-            }
-            return date.formatted(date: .abbreviated, time: .shortened)
+        return formatter
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private func formatDate(_ isoString: String) -> String {
+        guard let date = Self.isoFormatterWithFractional.date(from: isoString)
+                ?? Self.isoFormatter.date(from: isoString) else {
+            return isoString
         }
         return date.formatted(date: .abbreviated, time: .shortened)
     }

@@ -18,7 +18,7 @@ final class WorkflowsManager {
     let api: AppStoreConnectAPI?
     let app: CiApp
     let isDemoMode: Bool
-    private var productID: String?
+    private(set) var productID: String?
     private var refreshTask: Task<Void, Never>?
 
     init(api: AppStoreConnectAPI, app: CiApp) {
@@ -56,13 +56,39 @@ final class WorkflowsManager {
         isLoading = !hadCache
 
         do {
-            let product = try await api.getCiProduct(forAppID: app.id)
-            productID = product.id
-            workflows = sortedByName(try await api.listWorkflows(forProductID: product.id))
-            isLoading = false
-            isLoadingBuilds = !hadCache
-            await loadBuildRunsPerWorkflow()
-            isLoadingBuilds = false
+            let resolvedProductID: String
+            if let existing = productID {
+                resolvedProductID = existing
+            } else {
+                resolvedProductID = try await api.getCiProductID(forAppID: app.id)
+                productID = resolvedProductID
+            }
+
+            if hadCache, !workflows.isEmpty {
+                // Refresh workflows and cached workflows' build runs concurrently to cut
+                // load latency in half on cached opens and pull-to-refresh.
+                let cachedWorkflows = workflows
+                async let fetchedWorkflows = api.listWorkflows(forProductID: resolvedProductID)
+                async let cachedRunsLoaded = loadBuildRuns(for: cachedWorkflows)
+
+                let updatedWorkflows = sortedByName(try await fetchedWorkflows)
+                _ = await cachedRunsLoaded
+                workflows = updatedWorkflows
+                let cachedIDs = Set(cachedWorkflows.map(\.id))
+                let newWorkflows = updatedWorkflows.filter { !cachedIDs.contains($0.id) }
+                if !newWorkflows.isEmpty {
+                    await loadBuildRuns(for: newWorkflows)
+                }
+                let validIDs = Set(updatedWorkflows.map(\.id))
+                buildRunsByWorkflow = buildRunsByWorkflow.filter { validIDs.contains($0.key) }
+            } else {
+                workflows = sortedByName(try await api.listWorkflows(forProductID: resolvedProductID))
+                isLoading = false
+                isLoadingBuilds = true
+                await loadBuildRuns(for: workflows)
+                isLoadingBuilds = false
+            }
+
             lastUpdated = .now
             isShowingStaleData = false
             saveCache()
@@ -76,13 +102,14 @@ final class WorkflowsManager {
             }
         }
         isLoading = false
+        isLoadingBuilds = false
     }
 
     func refreshBuildRuns() async {
         if isDemoMode { return }
         guard productID != nil else { return }
         isRefreshing = true
-        let anySucceeded = await loadBuildRunsPerWorkflow()
+        let anySucceeded = await loadBuildRuns(for: workflows)
         if anySucceeded {
             lastUpdated = .now
             isShowingStaleData = false
@@ -99,6 +126,10 @@ final class WorkflowsManager {
         }
     }
 
+    private func sortedByBuildNumber(_ runs: [CiBuildRun]) -> [CiBuildRun] {
+        runs.sorted { ($0.attributes.number ?? 0) > ($1.attributes.number ?? 0) }
+    }
+
     @discardableResult
     private func applyCache() -> Bool {
         guard let cached = WorkflowCache.shared.load(forAppID: app.id),
@@ -107,7 +138,7 @@ final class WorkflowsManager {
         }
         productID = cached.productID
         workflows = sortedByName(cached.workflows)
-        buildRunsByWorkflow = cached.buildRunsByWorkflow
+        buildRunsByWorkflow = cached.buildRunsByWorkflow.mapValues(sortedByBuildNumber)
         branchNamesByBuildRun = cached.branchNamesByBuildRun
         lastUpdated = cached.fetchedAt
         return true
@@ -129,7 +160,7 @@ final class WorkflowsManager {
         var grouped: [String: [CiBuildRun]] = [:]
         var allBranchNames: [String: String] = [:]
         for workflow in workflows {
-            grouped[workflow.id] = DemoData.buildRuns(forWorkflowID: workflow.id)
+            grouped[workflow.id] = sortedByBuildNumber(DemoData.buildRuns(forWorkflowID: workflow.id))
             allBranchNames.merge(DemoData.branchNames(forWorkflowID: workflow.id)) { _, new in new }
         }
         buildRunsByWorkflow = grouped
@@ -139,15 +170,15 @@ final class WorkflowsManager {
     /// Returns true when at least one workflow's build runs were fetched successfully
     /// (or there was nothing to fetch), so callers can tell a live result from stale data.
     @discardableResult
-    private func loadBuildRunsPerWorkflow() async -> Bool {
+    private func loadBuildRuns(for targetWorkflows: [CiWorkflow]) async -> Bool {
         guard let api else { return false }
         // Seed with existing data so a failed per-workflow fetch keeps its cached builds.
         var grouped = buildRunsByWorkflow
         var allBranchNames = branchNamesByBuildRun
         let workflowIDs = Set(workflows.map(\.id))
-        var anySucceeded = workflows.isEmpty
+        var anySucceeded = targetWorkflows.isEmpty
         await withTaskGroup(of: (String, [CiBuildRun], [String: String])?.self) { group in
-            for workflow in workflows {
+            for workflow in targetWorkflows {
                 group.addTask {
                     guard let result = try? await api.listBuildRuns(forWorkflowID: workflow.id) else {
                         return nil
@@ -158,7 +189,7 @@ final class WorkflowsManager {
             for await result in group {
                 guard let (workflowID, runs, branchNames) = result else { continue }
                 anySucceeded = true
-                grouped[workflowID] = runs
+                grouped[workflowID] = sortedByBuildNumber(runs)
                 allBranchNames.merge(branchNames) { _, new in new }
             }
         }
@@ -170,12 +201,21 @@ final class WorkflowsManager {
         return anySucceeded
     }
 
+    private var hasActiveBuilds: Bool {
+        buildRunsByWorkflow.values.contains { runs in
+            runs.contains {
+                $0.attributes.executionProgress == .pending || $0.attributes.executionProgress == .running
+            }
+        }
+    }
+
     func startAutoRefresh() {
         if isDemoMode { return }
         stopAutoRefresh()
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
+                let interval: Duration = (self?.hasActiveBuilds == true) ? .seconds(5) : .seconds(30)
+                try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
                 await self.refreshBuildRuns()
             }
@@ -185,5 +225,57 @@ final class WorkflowsManager {
     func stopAutoRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
+    }
+
+    // MARK: - Workflow Mutations
+
+    func toggleWorkflowEnabled(_ workflow: CiWorkflow) async {
+        if isDemoMode { return }
+        guard let api else { return }
+        let previousEnabled = workflow.attributes.isEnabled ?? true
+        let targetEnabled = !previousEnabled
+
+        if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+            workflows[index].attributes.isEnabled = targetEnabled
+        }
+
+        do {
+            let updated = try await api.setWorkflowEnabled(id: workflow.id, isEnabled: targetEnabled)
+            applyUpdatedWorkflow(updated)
+        } catch {
+            if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+                workflows[index].attributes.isEnabled = previousEnabled
+            }
+            self.error = error.localizedDescription
+        }
+    }
+
+    func applyUpdatedWorkflow(_ updated: CiWorkflow) {
+        if let index = workflows.firstIndex(where: { $0.id == updated.id }) {
+            var merged = updated
+            if merged.relationships?.repository == nil {
+                merged.relationships = merged.relationships ?? workflows[index].relationships
+                merged.relationships?.repository = workflows[index].relationships?.repository
+            }
+            workflows[index] = merged
+            workflows = sortedByName(workflows)
+        } else {
+            workflows = sortedByName(workflows + [updated])
+        }
+        saveCache()
+    }
+
+    func addCreatedWorkflow(_ created: CiWorkflow) {
+        workflows = sortedByName(workflows + [created])
+        if buildRunsByWorkflow[created.id] == nil {
+            buildRunsByWorkflow[created.id] = []
+        }
+        saveCache()
+    }
+
+    func removeWorkflow(id: String) {
+        workflows.removeAll { $0.id == id }
+        buildRunsByWorkflow.removeValue(forKey: id)
+        saveCache()
     }
 }

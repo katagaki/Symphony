@@ -52,8 +52,8 @@ struct WorkflowQuery: EntityQuery {
         let workflows: [CiWorkflow]
         if let appID {
             let api = try authManager.intentAPI()
-            let product = try await api.getCiProduct(forAppID: appID)
-            workflows = try await api.listWorkflows(forProductID: product.id)
+            let productID = try await api.getCiProductID(forAppID: appID)
+            workflows = try await api.listWorkflows(forProductID: productID)
         } else {
             workflows = WorkflowCache.shared.allWorkflows().map(\.workflow)
         }
