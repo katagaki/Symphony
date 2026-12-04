@@ -195,22 +195,20 @@ struct WorkflowEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(role: .cancel) {
                         dismiss()
                     }
                     .disabled(isSaving || isDeleting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await save() }
-                    } label: {
-                        if isSaving {
-                            ProgressView()
-                        } else {
-                            Text(isCreateMode ? "Create" : "Save")
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button(role: .confirm) {
+                            Task { await save() }
                         }
+                        .disabled(!canSave || isDeleting)
                     }
-                    .disabled(!canSave || isSaving || isDeleting)
                 }
             }
             .alert("Delete Workflow?", isPresented: $showDeleteConfirmation) {
@@ -791,10 +789,12 @@ private struct WorkflowActionEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(role: .cancel) {
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isNew ? "Add" : "Done") {
+                    Button(role: .confirm) {
                         onSave(action)
                         dismiss()
                     }
