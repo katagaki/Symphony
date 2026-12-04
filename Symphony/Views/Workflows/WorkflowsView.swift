@@ -254,22 +254,20 @@ struct WorkflowsView: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: "ellipsis")
-                                .frame(height: 22)
+                            Text(Image(systemName: "ellipsis"))
                         }
                     } else {
                         Button {
                             selectedWorkflowForDetail = workflow
                         } label: {
-                            Image(systemName: "info")
-                                .frame(height: 22)
+                            Text(Image(systemName: "info"))
                         }
                         .accessibilityLabel("Workflow.Detail.Title")
                     }
                 }
                 .controlSize(.regular)
                 .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .buttonBorderShape(.capsule)
                 .tint(.primary)
                 .matchedTransitionSource(id: "viewWorkflow-\(workflow.id)", in: namespace)
                 Button {
