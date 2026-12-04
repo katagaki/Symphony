@@ -429,6 +429,7 @@ struct WorkflowEditorView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
+                .tint(.primary)
             }
             .onDelete { offsets in
                 actions.remove(atOffsets: offsets)
