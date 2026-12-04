@@ -221,7 +221,7 @@ struct WorkflowsView: View {
                 }
             }
         } header: {
-            HStack(alignment: .bottom, spacing: 6) {
+            HStack(spacing: 6) {
                 Text(workflow.attributes.name)
                 if workflow.attributes.isEnabled == false {
                     Text("Workflows.Disabled")
@@ -231,37 +231,43 @@ struct WorkflowsView: View {
                         .padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
                 }
-                Button {
-                    selectedWorkflowForDetail = workflow
-                } label: {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
-                }
-                .tint(.primary)
-                .matchedTransitionSource(id: "viewWorkflow-\(workflow.id)", in: namespace)
-                if !authManager.isDemoMode && workflow.attributes.isLockedForEditing != true {
-                    Menu {
+                Spacer()
+                Group {
+                    if !authManager.isDemoMode && workflow.attributes.isLockedForEditing != true {
+                        Menu {
+                            Button {
+                                selectedWorkflowForDetail = workflow
+                            } label: {
+                                Label("Workflows.DetailsAndEdit", systemImage: "slider.horizontal.3")
+                            }
+                            Button {
+                                Task { await manager.toggleWorkflowEnabled(workflow) }
+                            } label: {
+                                if workflow.attributes.isEnabled == false {
+                                    Label("Workflows.Enable", systemImage: "play.circle")
+                                } else {
+                                    Label("Workflows.Disable", systemImage: "pause.circle")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .frame(height: 22)
+                        }
+                    } else {
                         Button {
                             selectedWorkflowForDetail = workflow
                         } label: {
-                            Label("Workflows.DetailsAndEdit", systemImage: "slider.horizontal.3")
+                            Image(systemName: "info")
+                                .frame(height: 22)
                         }
-                        Button {
-                            Task { await manager.toggleWorkflowEnabled(workflow) }
-                        } label: {
-                            if workflow.attributes.isEnabled == false {
-                                Label("Workflows.Enable", systemImage: "play.circle")
-                            } else {
-                                Label("Workflows.Disable", systemImage: "pause.circle")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundStyle(.secondary)
+                        .accessibilityLabel("Workflow.Detail.Title")
                     }
-                    .tint(.primary)
                 }
-                Spacer()
+                .controlSize(.regular)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .tint(.primary)
+                .matchedTransitionSource(id: "viewWorkflow-\(workflow.id)", in: namespace)
                 if !authManager.isDemoMode {
                     Button {
                         selectedWorkflow = workflow
