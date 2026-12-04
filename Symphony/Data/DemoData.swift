@@ -131,6 +131,20 @@ enum DemoData {
         return result
     }
 
+    static let gitReferences: [GitReference] = [
+        GitReference(id: "demo-ref-main", attributes: .init(name: "main", kind: .branch, isDeleted: false)),
+        GitReference(id: "demo-ref-develop", attributes: .init(name: "develop", kind: .branch, isDeleted: false)),
+        GitReference(id: "demo-ref-v1", attributes: .init(name: "v1.0.0", kind: .tag, isDeleted: false))
+    ]
+
+    static let pullRequests: [ScmPullRequest] = [
+        ScmPullRequest(id: "demo-pr-12", attributes: .init(
+            title: "Add dark mode", number: 12, webUrl: nil,
+            sourceBranchName: "feature/dark-mode", destinationBranchName: "main",
+            isClosed: false, isCrossRepository: false
+        ))
+    ]
+
     // MARK: - Build Actions
 
     private static var allBuilds: [CiBuildRun] {

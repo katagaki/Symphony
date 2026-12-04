@@ -110,7 +110,11 @@ struct WorkflowsView: View {
         .animation(.smooth, value: manager?.isShowingStaleData == true)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedWorkflow) { workflow in
-            if let api = authManager.api {
+            if authManager.isDemoMode {
+                StartBuildView(workflow: workflow, demoMode: true)
+                    .interactiveDismissDisabled()
+                    .navigationTransition(.zoom(sourceID: "startBuild-\(workflow.id)", in: namespace))
+            } else if let api = authManager.api {
                 StartBuildView(workflow: workflow, api: api)
                     .interactiveDismissDisabled()
                     .navigationTransition(.zoom(sourceID: "startBuild-\(workflow.id)", in: namespace))
@@ -268,17 +272,15 @@ struct WorkflowsView: View {
                 .buttonBorderShape(.circle)
                 .tint(.primary)
                 .matchedTransitionSource(id: "viewWorkflow-\(workflow.id)", in: namespace)
-                if !authManager.isDemoMode {
-                    Button {
-                        selectedWorkflow = workflow
-                    } label: {
-                        Text("Workflows.StartBuild")
-                            .labelIconToTitleSpacing(4)
-                    }
-                    .controlSize(.regular)
-                    .buttonStyle(.glassProminent)
-                    .matchedTransitionSource(id: "startBuild-\(workflow.id)", in: namespace)
+                Button {
+                    selectedWorkflow = workflow
+                } label: {
+                    Text("Workflows.StartBuild")
+                        .labelIconToTitleSpacing(4)
                 }
+                .controlSize(.regular)
+                .buttonStyle(.glassProminent)
+                .matchedTransitionSource(id: "startBuild-\(workflow.id)", in: namespace)
             }
         }
     }

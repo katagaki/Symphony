@@ -76,7 +76,11 @@ final class BuildRunManager {
 
     /// Loads the branches, tags, and open pull requests a build can be started from.
     func loadBuildSources(workflow: CiWorkflow) async {
-        if isDemoMode { return }
+        if isDemoMode {
+            gitReferences = DemoData.gitReferences
+            pullRequests = DemoData.pullRequests
+            return
+        }
         guard let api else { return }
         isLoadingSources = true
         do {
