@@ -195,8 +195,10 @@ struct WorkflowDetailView: View {
             .toolbar {
                 if canEdit {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Edit") {
+                        Button {
                             showEditor = true
+                        } label: {
+                            Label("Workflow.Detail.Edit", systemImage: "pencil")
                         }
                         .disabled(isLoadingDetail && detail == nil)
                     }
