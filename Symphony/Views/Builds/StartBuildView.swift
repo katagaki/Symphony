@@ -19,6 +19,11 @@ struct StartBuildView: View {
         _manager = State(initialValue: BuildRunManager(api: api))
     }
 
+    init(workflow: CiWorkflow, demoMode: Bool) {
+        self.workflow = workflow
+        _manager = State(initialValue: BuildRunManager(demoMode: demoMode))
+    }
+
     private var canStartBuild: Bool {
         switch sourceType {
         case .branchOrTag: selectedRefID != nil
