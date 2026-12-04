@@ -103,10 +103,10 @@ nonisolated struct CiAction: Codable, Sendable, Hashable, Identifiable {
 
         var displayName: String {
             switch self {
-            case .build: "Build"
-            case .analyze: "Analyze"
-            case .test: "Test"
-            case .archive: "Archive"
+            case .build: String(localized: "Workflow.ActionType.Build")
+            case .analyze: String(localized: "Workflow.ActionType.Analyze")
+            case .test: String(localized: "Workflow.ActionType.Test")
+            case .archive: String(localized: "Workflow.ActionType.Archive")
             }
         }
     }
@@ -163,16 +163,16 @@ nonisolated struct CiAction: Codable, Sendable, Hashable, Identifiable {
 
         var displayName: String {
             switch self {
-            case .anyIosDevice: "Any iOS Device"
-            case .anyIosSimulator: "Any iOS Simulator"
-            case .anyTvosDevice: "Any tvOS Device"
-            case .anyTvosSimulator: "Any tvOS Simulator"
-            case .anyWatchosDevice: "Any watchOS Device"
-            case .anyWatchosSimulator: "Any watchOS Simulator"
-            case .anyMac: "Any Mac"
-            case .anyMacCatalyst: "Any Mac Catalyst"
-            case .anyVisionosDevice: "Any visionOS Device"
-            case .anyVisionosSimulator: "Any visionOS Simulator"
+            case .anyIosDevice: String(localized: "Workflow.Destination.AnyIosDevice")
+            case .anyIosSimulator: String(localized: "Workflow.Destination.AnyIosSimulator")
+            case .anyTvosDevice: String(localized: "Workflow.Destination.AnyTvosDevice")
+            case .anyTvosSimulator: String(localized: "Workflow.Destination.AnyTvosSimulator")
+            case .anyWatchosDevice: String(localized: "Workflow.Destination.AnyWatchosDevice")
+            case .anyWatchosSimulator: String(localized: "Workflow.Destination.AnyWatchosSimulator")
+            case .anyMac: String(localized: "Workflow.Destination.AnyMac")
+            case .anyMacCatalyst: String(localized: "Workflow.Destination.AnyMacCatalyst")
+            case .anyVisionosDevice: String(localized: "Workflow.Destination.AnyVisionosDevice")
+            case .anyVisionosSimulator: String(localized: "Workflow.Destination.AnyVisionosSimulator")
             }
         }
     }
@@ -183,8 +183,8 @@ nonisolated struct CiAction: Codable, Sendable, Hashable, Identifiable {
 
         var displayName: String {
             switch self {
-            case .internalOnly: "Internal Testing Only"
-            case .appStoreEligible: "App Store & TestFlight"
+            case .internalOnly: String(localized: "Workflow.Distribution.InternalOnly")
+            case .appStoreEligible: String(localized: "Workflow.Distribution.AppStoreEligible")
             }
         }
     }
@@ -201,15 +201,18 @@ nonisolated struct CiGitPatternMatcher: Codable, Sendable, Hashable {
         var isPrefix: Bool?
     }
 
+    static var allText: String { String(localized: "Workflow.Pattern.All") }
+    static var anyText: String { String(localized: "Workflow.Pattern.Any") }
+
     var summaryText: String {
         if isAllMatch == true {
-            return "All"
+            return Self.allText
         }
         let items = (patterns ?? []).compactMap { item -> String? in
             guard let text = item.pattern, !text.isEmpty else { return nil }
             return item.isPrefix == true ? "\(text)*" : text
         }
-        return items.isEmpty ? "Any" : items.joined(separator: ", ")
+        return items.isEmpty ? Self.anyText : items.joined(separator: ", ")
     }
 }
 
@@ -261,9 +264,9 @@ nonisolated struct CiScheduledStartCondition: Codable, Sendable, Hashable {
 
             var displayName: String {
                 switch self {
-                case .hourly: "Hourly"
-                case .daily: "Daily"
-                case .weekly: "Weekly"
+                case .hourly: String(localized: "Workflow.Frequency.Hourly")
+                case .daily: String(localized: "Workflow.Frequency.Daily")
+                case .weekly: String(localized: "Workflow.Frequency.Weekly")
                 }
             }
         }
@@ -278,15 +281,9 @@ nonisolated struct CiScheduledStartCondition: Codable, Sendable, Hashable {
             case saturday = "SATURDAY"
 
             var shortName: String {
-                switch self {
-                case .sunday: "Sun"
-                case .monday: "Mon"
-                case .tuesday: "Tue"
-                case .wednesday: "Wed"
-                case .thursday: "Thu"
-                case .friday: "Fri"
-                case .saturday: "Sat"
-                }
+                let symbols = Calendar.current.shortWeekdaySymbols
+                let index = Self.allCases.firstIndex(of: self) ?? 0
+                return symbols.indices.contains(index) ? symbols[index] : rawValue.capitalized
             }
         }
     }

@@ -74,10 +74,10 @@ struct WorkflowDetailView: View {
                         }
                     }
                     if let container = wf.attributes.containerFilePath, !container.isEmpty {
-                        LabeledContent("Project", value: container)
+                        LabeledContent("Workflow.Detail.Project", value: container)
                     }
                     if let repo = detail?.repository {
-                        LabeledContent("Repository", value: repo.displayName)
+                        LabeledContent("Workflow.Detail.Repository", value: repo.displayName)
                     }
                 }
 
@@ -114,7 +114,9 @@ struct WorkflowDetailView: View {
                         }
 
                         if let clean = wf.attributes.clean {
-                            LabeledContent("Clean Build", value: clean ? "Yes" : "No")
+                            LabeledContent("Workflow.Detail.CleanBuild") {
+                                Text(clean ? LocalizedStringKey("Workflow.Detail.Yes") : "Workflow.Detail.No")
+                            }
                         }
 
                         if wf.attributes.isLockedForEditing == true {
@@ -129,16 +131,24 @@ struct WorkflowDetailView: View {
                 }
 
                 if detail?.xcodeVersion != nil || detail?.macOsVersion != nil || isLoadingDetail {
-                    Section("Environment") {
+                    Section("Workflow.Detail.Environment") {
                         if let xcode = detail?.xcodeVersion {
-                            LabeledContent("Xcode", value: xcode.displayName)
+                            LabeledContent {
+                                Text(xcode.displayName)
+                            } label: {
+                                Text(verbatim: "Xcode")
+                            }
                         }
                         if let macOs = detail?.macOsVersion {
-                            LabeledContent("macOS", value: macOs.displayName)
+                            LabeledContent {
+                                Text(macOs.displayName)
+                            } label: {
+                                Text(verbatim: "macOS")
+                            }
                         }
                         if isLoadingDetail && detail?.xcodeVersion == nil && detail?.macOsVersion == nil {
                             HStack {
-                                Text("Loading environment…")
+                                Text("Workflow.Detail.LoadingEnvironment")
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 ProgressView()
@@ -148,29 +158,29 @@ struct WorkflowDetailView: View {
                 }
 
                 if hasStartConditions(wf) {
-                    Section("Start Conditions") {
+                    Section("Workflow.StartConditions") {
                         if let branch = wf.attributes.branchStartCondition {
-                            LabeledContent("Branch Changes", value: branch.source?.summaryText ?? "All")
+                            LabeledContent("Workflow.StartCondition.Branch", value: branch.source?.summaryText ?? CiGitPatternMatcher.allText)
                         }
                         if let tag = wf.attributes.tagStartCondition {
-                            LabeledContent("Tag Changes", value: tag.source?.summaryText ?? "All")
+                            LabeledContent("Workflow.StartCondition.Tag", value: tag.source?.summaryText ?? CiGitPatternMatcher.allText)
                         }
                         if let pr = wf.attributes.pullRequestStartCondition {
-                            let src = pr.source?.summaryText ?? "Any"
-                            let dst = pr.destination?.summaryText ?? "Any"
-                            LabeledContent("Pull Requests", value: "\(src) → \(dst)")
+                            let src = pr.source?.summaryText ?? CiGitPatternMatcher.anyText
+                            let dst = pr.destination?.summaryText ?? CiGitPatternMatcher.anyText
+                            LabeledContent("Workflow.StartCondition.PullRequest", value: "\(src) → \(dst)")
                         }
                         if let scheduled = wf.attributes.scheduledStartCondition {
-                            LabeledContent("Schedule", value: formatSchedule(scheduled))
+                            LabeledContent("Workflow.StartCondition.Schedule", value: formatSchedule(scheduled))
                         }
                     }
                 }
 
                 if let actions = wf.attributes.actions, !actions.isEmpty {
-                    Section("Actions") {
+                    Section("Workflow.Actions") {
                         ForEach(actions) { action in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(action.name ?? action.actionType?.displayName ?? "Action")
+                                Text(action.name ?? action.actionType?.displayName ?? String(localized: "Build.Actions.Action"))
                                     .font(.headline)
                                 Text(actionSummary(action))
                                     .font(.caption)
@@ -291,7 +301,7 @@ struct WorkflowDetailView: View {
     }
 
     private func formatSchedule(_ scheduled: CiScheduledStartCondition) -> String {
-        guard let schedule = scheduled.schedule else { return "Scheduled" }
+        guard let schedule = scheduled.schedule else { return String(localized: "Workflow.StartCondition.Scheduled") }
         var parts: [String] = []
         if let freq = schedule.frequency {
             parts.append(freq.displayName)
@@ -315,10 +325,10 @@ struct WorkflowDetailView: View {
             parts.append(platform.displayName)
         }
         if let scheme = action.scheme, !scheme.isEmpty {
-            parts.append("Scheme: \(scheme)")
+            parts.append(String(localized: "Workflow.Action.Scheme \(scheme)"))
         }
         if action.isRequiredToPass == true {
-            parts.append("Required")
+            parts.append(String(localized: "Workflow.Action.Required"))
         }
         return parts.joined(separator: " · ")
     }

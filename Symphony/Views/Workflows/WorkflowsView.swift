@@ -38,7 +38,7 @@ struct WorkflowsView: View {
                             Button {
                                 showCreateWorkflow = true
                             } label: {
-                                Label("New Workflow", systemImage: "plus")
+                                Label("Workflows.New", systemImage: "plus")
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -91,7 +91,7 @@ struct WorkflowsView: View {
                                 } label: {
                                     Image(systemName: "plus")
                                 }
-                                .accessibilityLabel("New Workflow")
+                                .accessibilityLabel("Workflows.New")
                             }
                         }
                     }
@@ -224,7 +224,7 @@ struct WorkflowsView: View {
             HStack(alignment: .bottom, spacing: 6) {
                 Text(workflow.attributes.name)
                 if workflow.attributes.isEnabled == false {
-                    Text("Disabled")
+                    Text("Workflows.Disabled")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
@@ -244,15 +244,15 @@ struct WorkflowsView: View {
                         Button {
                             selectedWorkflowForDetail = workflow
                         } label: {
-                            Label("Details & Edit", systemImage: "slider.horizontal.3")
+                            Label("Workflows.DetailsAndEdit", systemImage: "slider.horizontal.3")
                         }
                         Button {
                             Task { await manager.toggleWorkflowEnabled(workflow) }
                         } label: {
                             if workflow.attributes.isEnabled == false {
-                                Label("Enable Workflow", systemImage: "play.circle")
+                                Label("Workflows.Enable", systemImage: "play.circle")
                             } else {
-                                Label("Disable Workflow", systemImage: "pause.circle")
+                                Label("Workflows.Disable", systemImage: "pause.circle")
                             }
                         }
                     } label: {

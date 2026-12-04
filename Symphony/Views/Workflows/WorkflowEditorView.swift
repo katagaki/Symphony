@@ -104,7 +104,7 @@ struct WorkflowEditorView: View {
             _branchPatternsText = State(initialValue: "main")
             _actions = State(initialValue: [
                 EditableAction(
-                    name: "Build iOS",
+                    name: "\(CiAction.ActionType.build.displayName) \(CiAction.Platform.ios.displayName)",
                     actionType: .build,
                     platform: .ios,
                     scheme: "",
@@ -182,7 +182,7 @@ struct WorkflowEditorView: View {
                                 if isDeleting {
                                     ProgressView()
                                 } else {
-                                    Text("Delete Workflow")
+                                    Text("Workflow.Editor.Delete")
                                 }
                                 Spacer()
                             }
@@ -191,7 +191,7 @@ struct WorkflowEditorView: View {
                     }
                 }
             }
-            .navigationTitle(isCreateMode ? "New Workflow" : "Edit Workflow")
+            .navigationTitle(isCreateMode ? LocalizedStringKey("Workflows.New") : "Workflow.Editor.EditTitle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -211,13 +211,13 @@ struct WorkflowEditorView: View {
                     }
                 }
             }
-            .alert("Delete Workflow?", isPresented: $showDeleteConfirmation) {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) {
+            .alert("Workflow.Editor.DeleteConfirmation.Title", isPresented: $showDeleteConfirmation) {
+                Button("Shared.Cancel", role: .cancel) {}
+                Button("Shared.Delete", role: .destructive) {
                     Task { await deleteWorkflow() }
                 }
             } message: {
-                Text("This permanently deletes \"\(name)\" from Xcode Cloud. Existing build history may no longer be accessible.")
+                Text("Workflow.Editor.DeleteConfirmation.Message \(name)")
             }
             .sheet(item: $editingAction) { action in
                 WorkflowActionEditorSheet(action: action) { updated in
@@ -228,7 +228,7 @@ struct WorkflowEditorView: View {
             }
             .sheet(isPresented: $isAddingAction) {
                 let draft = EditableAction(
-                    name: "Archive iOS",
+                    name: "\(CiAction.ActionType.archive.displayName) \(CiAction.Platform.ios.displayName)",
                     actionType: .archive,
                     platform: .ios,
                     scheme: actions.first?.scheme ?? "",
@@ -253,53 +253,53 @@ struct WorkflowEditorView: View {
     // MARK: - Sections
 
     private var generalSection: some View {
-        Section("General") {
-            TextField("Workflow Name", text: $name)
-            TextField("Description", text: $workflowDescription, axis: .vertical)
+        Section("Workflow.Detail.General") {
+            TextField("Workflow.Editor.Name", text: $name)
+            TextField("Workflow.Detail.Description", text: $workflowDescription, axis: .vertical)
                 .lineLimit(2...4)
-            TextField("Project / Workspace (e.g. App.xcodeproj)", text: $containerFilePath)
+            TextField("Workflow.Editor.ProjectPlaceholder", text: $containerFilePath)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
 
             if isCreateMode {
                 if repositories.isEmpty && isLoadingMetadata {
                     HStack {
-                        Text("Repository")
+                        Text("Workflow.Detail.Repository")
                         Spacer()
                         ProgressView()
                     }
                 } else {
-                    Picker("Repository", selection: $selectedRepositoryID) {
-                        Text("Select Repository").tag(String?.none)
+                    Picker("Workflow.Detail.Repository", selection: $selectedRepositoryID) {
+                        Text("Workflow.Editor.SelectRepository").tag(String?.none)
                         ForEach(repositories) { repo in
                             Text(repo.displayName).tag(Optional(repo.id))
                         }
                     }
                 }
             } else if case .edit(let detail) = mode, let repo = detail.repository {
-                LabeledContent("Repository", value: repo.displayName)
+                LabeledContent("Workflow.Detail.Repository", value: repo.displayName)
             }
         }
     }
 
     private var settingsSection: some View {
-        Section("Settings") {
-            Toggle("Enabled", isOn: $isEnabled)
-            Toggle("Clean Build", isOn: $clean)
+        Section("Workflow.Editor.Settings") {
+            Toggle("Workflow.Detail.Enabled", isOn: $isEnabled)
+            Toggle("Workflow.Detail.CleanBuild", isOn: $clean)
         }
     }
 
     private var environmentSection: some View {
-        Section("Environment") {
+        Section("Workflow.Detail.Environment") {
             if isLoadingMetadata && xcodeVersions.isEmpty {
                 HStack {
-                    Text("Xcode Version")
+                    Text("Workflow.Editor.XcodeVersion")
                     Spacer()
                     ProgressView()
                 }
             } else {
-                Picker("Xcode Version", selection: $selectedXcodeVersionID) {
-                    Text("Select Xcode").tag(String?.none)
+                Picker("Workflow.Editor.XcodeVersion", selection: $selectedXcodeVersionID) {
+                    Text("Workflow.Editor.SelectXcode").tag(String?.none)
                     ForEach(xcodeVersions) { version in
                         Text(version.displayName).tag(Optional(version.id))
                     }
@@ -308,13 +308,13 @@ struct WorkflowEditorView: View {
 
             if isLoadingMacOsVersions {
                 HStack {
-                    Text("macOS Version")
+                    Text("Workflow.Editor.MacOSVersion")
                     Spacer()
                     ProgressView()
                 }
             } else {
-                Picker("macOS Version", selection: $selectedMacOsVersionID) {
-                    Text("Select macOS").tag(String?.none)
+                Picker("Workflow.Editor.MacOSVersion", selection: $selectedMacOsVersionID) {
+                    Text("Workflow.Editor.SelectMacOS").tag(String?.none)
                     ForEach(macOsVersions) { version in
                         Text(version.displayName).tag(Optional(version.id))
                     }
@@ -327,51 +327,51 @@ struct WorkflowEditorView: View {
     private var startConditionsSection: some View {
         Section {
             // Branch Start Condition
-            Toggle("Branch Changes", isOn: $branchEnabled)
+            Toggle("Workflow.StartCondition.Branch", isOn: $branchEnabled)
             if branchEnabled {
-                Toggle("All Branches", isOn: $branchAllMatch)
+                Toggle("Workflow.Editor.AllBranches", isOn: $branchAllMatch)
                 if !branchAllMatch {
-                    TextField("Branches (comma-separated, * for prefix)", text: $branchPatternsText)
+                    TextField("Workflow.Editor.BranchesPlaceholder", text: $branchPatternsText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
-                Toggle("Auto-Cancel Superseded Builds", isOn: $branchAutoCancel)
+                Toggle("Workflow.Editor.AutoCancel", isOn: $branchAutoCancel)
             }
 
             // Tag Start Condition
-            Toggle("Tag Changes", isOn: $tagEnabled)
+            Toggle("Workflow.StartCondition.Tag", isOn: $tagEnabled)
             if tagEnabled {
-                Toggle("All Tags", isOn: $tagAllMatch)
+                Toggle("Workflow.Editor.AllTags", isOn: $tagAllMatch)
                 if !tagAllMatch {
-                    TextField("Tags (comma-separated, * for prefix)", text: $tagPatternsText)
+                    TextField("Workflow.Editor.TagsPlaceholder", text: $tagPatternsText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
-                Toggle("Auto-Cancel Superseded Builds", isOn: $tagAutoCancel)
+                Toggle("Workflow.Editor.AutoCancel", isOn: $tagAutoCancel)
             }
 
             // Pull Request Start Condition
-            Toggle("Pull Request Changes", isOn: $prEnabled)
+            Toggle("Workflow.StartCondition.PullRequest", isOn: $prEnabled)
             if prEnabled {
-                Toggle("Any Source Branch", isOn: $prSourceAllMatch)
+                Toggle("Workflow.Editor.AnySourceBranch", isOn: $prSourceAllMatch)
                 if !prSourceAllMatch {
-                    TextField("Source Branches", text: $prSourcePatternsText)
+                    TextField("Workflow.Editor.SourceBranches", text: $prSourcePatternsText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
-                Toggle("Any Target Branch", isOn: $prDestAllMatch)
+                Toggle("Workflow.Editor.AnyTargetBranch", isOn: $prDestAllMatch)
                 if !prDestAllMatch {
-                    TextField("Target Branches", text: $prDestPatternsText)
+                    TextField("Workflow.Editor.TargetBranches", text: $prDestPatternsText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
-                Toggle("Auto-Cancel Superseded Builds", isOn: $prAutoCancel)
+                Toggle("Workflow.Editor.AutoCancel", isOn: $prAutoCancel)
             }
 
             // Scheduled Start Condition
-            Toggle("Schedule", isOn: $scheduleEnabled)
+            Toggle("Workflow.StartCondition.Schedule", isOn: $scheduleEnabled)
             if scheduleEnabled {
-                Picker("Frequency", selection: $scheduleFrequency) {
+                Picker("Workflow.Editor.Frequency", selection: $scheduleFrequency) {
                     ForEach(CiScheduledStartCondition.Schedule.Frequency.allCases, id: \.self) { freq in
                         Text(freq.displayName).tag(freq)
                     }
@@ -394,22 +394,22 @@ struct WorkflowEditorView: View {
                     }
                 }
                 if scheduleFrequency != .hourly {
-                    Stepper("Hour (UTC): \(String(format: "%02d", scheduleHour)):\(String(format: "%02d", scheduleMinute))",
+                    Stepper("Workflow.Editor.Time \(String(format: "%02d:%02d", scheduleHour, scheduleMinute))",
                             value: $scheduleHour, in: 0...23)
                 }
-                TextField("Branch (e.g. main)", text: $scheduleBranchText)
+                TextField("Workflow.Editor.ScheduleBranchPlaceholder", text: $scheduleBranchText)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
             }
         } header: {
-            Text("Start Conditions")
+            Text("Workflow.StartConditions")
         } footer: {
-            Text("Use commas for multiple patterns and a trailing * for prefix matching (e.g. release/*).")
+            Text("Workflow.Editor.PatternsFooter")
         }
     }
 
     private var actionsSection: some View {
-        Section("Actions") {
+        Section("Workflow.Actions") {
             ForEach(actions) { action in
                 Button {
                     editingAction = action
@@ -438,7 +438,7 @@ struct WorkflowEditorView: View {
             Button {
                 isAddingAction = true
             } label: {
-                Label("Add Action", systemImage: "plus.circle")
+                Label("Workflow.Editor.AddAction", systemImage: "plus.circle")
             }
         }
     }
@@ -714,10 +714,10 @@ struct EditableAction: Identifiable, Hashable {
     var subtitle: String {
         var parts = [actionType.displayName, platform.displayName]
         if !scheme.isEmpty {
-            parts.append("Scheme: \(scheme)")
+            parts.append(String(localized: "Workflow.Action.Scheme \(scheme)"))
         }
         if isRequiredToPass {
-            parts.append("Required")
+            parts.append(String(localized: "Workflow.Action.Required"))
         }
         return parts.joined(separator: " · ")
     }
@@ -752,41 +752,41 @@ private struct WorkflowActionEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Action") {
-                    TextField("Name (optional)", text: $action.name)
-                    Picker("Type", selection: $action.actionType) {
+                Section("Build.Actions.Action") {
+                    TextField("Workflow.Editor.ActionName", text: $action.name)
+                    Picker("Workflow.Editor.ActionType", selection: $action.actionType) {
                         ForEach(CiAction.ActionType.allCases, id: \.self) { type in
                             Text(type.displayName).tag(type)
                         }
                     }
-                    Picker("Platform", selection: $action.platform) {
+                    Picker("Workflow.Editor.Platform", selection: $action.platform) {
                         ForEach(CiAction.Platform.allCases, id: \.self) { platform in
                             Text(platform.displayName).tag(platform)
                         }
                     }
-                    TextField("Scheme", text: $action.scheme)
+                    TextField("Workflow.Editor.Scheme", text: $action.scheme)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
 
-                Section("Configuration") {
+                Section("Workflow.Editor.Configuration") {
                     if action.actionType == .archive {
-                        Picker("Distribution", selection: $action.buildDistributionAudience) {
+                        Picker("Workflow.Editor.Distribution", selection: $action.buildDistributionAudience) {
                             ForEach(CiAction.BuildDistributionAudience.allCases, id: \.self) { audience in
                                 Text(audience.displayName).tag(audience)
                             }
                         }
                     } else {
-                        Picker("Destination", selection: $action.destination) {
+                        Picker("Workflow.Editor.Destination", selection: $action.destination) {
                             ForEach(action.platform.validDestinations, id: \.self) { dest in
                                 Text(dest.displayName).tag(dest)
                             }
                         }
                     }
-                    Toggle("Required to Pass", isOn: $action.isRequiredToPass)
+                    Toggle("Workflow.Editor.RequiredToPass", isOn: $action.isRequiredToPass)
                 }
             }
-            .navigationTitle(isNew ? "Add Action" : "Edit Action")
+            .navigationTitle(isNew ? LocalizedStringKey("Workflow.Editor.AddAction") : "Workflow.Editor.EditAction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
