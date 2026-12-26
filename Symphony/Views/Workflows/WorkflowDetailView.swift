@@ -98,7 +98,7 @@ struct WorkflowDetailView: View {
                                     }
                                 }
                             }
-                            .disabled(isTogglingEnabled)
+                            .disabled(isTogglingEnabled || detail == nil)
                         } else {
                             LabeledContent("Workflow.Detail.Enabled") {
                                 if wf.attributes.isEnabled == true {
