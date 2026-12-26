@@ -19,15 +19,6 @@ nonisolated enum JWTService {
     nonisolated static func generateToken(
         issuerID: String,
         keyID: String,
-        privateKeyPEM: String
-    ) throws -> String {
-        let privateKey = try parsePrivateKey(from: privateKeyPEM)
-        return try generateToken(issuerID: issuerID, keyID: keyID, privateKey: privateKey)
-    }
-
-    nonisolated static func generateToken(
-        issuerID: String,
-        keyID: String,
         privateKey: P256.Signing.PrivateKey
     ) throws -> String {
         let header = try base64URLEncode(json: [

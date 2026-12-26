@@ -339,7 +339,6 @@ final class AppIconCache {
         CacheStorage.saveAsync(snapshot, to: plistURL, removingLegacyURL: legacyJSONURL)
     }
 
-    @discardableResult
     private func pruneExpired() -> Bool {
         let now = Date()
         // Build icons are never pruned: once their build ages out they can't be fetched again.

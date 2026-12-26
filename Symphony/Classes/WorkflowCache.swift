@@ -59,7 +59,7 @@ final class WorkflowCache {
         for appID in appIDs {
             entries.removeValue(forKey: appID)
             loadedAppIDs.insert(appID)
-            CacheStorage.removeFileAsync(at: shardURL(for: appID))
+            CacheStorage.removeAsync(at: shardURL(for: appID))
         }
     }
 
@@ -68,8 +68,8 @@ final class WorkflowCache {
         didLoadAllShards = true
         entries.removeAll()
         loadedAppIDs.removeAll()
-        CacheStorage.removeDirectoryAsync(at: shardsDirectory)
-        CacheStorage.removeFileAsync(at: legacyJSONURL)
+        CacheStorage.removeAsync(at: shardsDirectory)
+        CacheStorage.removeAsync(at: legacyJSONURL)
     }
 
     // MARK: - Persistence
@@ -92,7 +92,7 @@ final class WorkflowCache {
             loadedAppIDs.insert(appID)
             CacheStorage.saveAsync(cached, to: shardURL(for: appID))
         }
-        CacheStorage.removeFileAsync(at: legacyJSONURL)
+        CacheStorage.removeAsync(at: legacyJSONURL)
     }
 
     private func loadAllShardsIfNeeded() {

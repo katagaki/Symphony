@@ -286,7 +286,6 @@ struct WorkflowsView: View {
                     selectedWorkflow = workflow
                 } label: {
                     Text("Workflows.StartBuild")
-                        .labelIconToTitleSpacing(4)
                 }
                 .controlSize(.regular)
                 .buttonStyle(.glassProminent)

@@ -126,7 +126,6 @@ final class WorkflowsManager {
         runs.sorted { ($0.attributes.number ?? 0) > ($1.attributes.number ?? 0) }
     }
 
-    @discardableResult
     private func applyCache() -> Bool {
         guard let cached = WorkflowCache.shared.load(forAppID: app.id),
               !cached.workflows.isEmpty else {

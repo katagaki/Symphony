@@ -1,11 +1,6 @@
 import Foundation
 
-/// Shared binary-plist cache persistence utilities.
-///
-/// Binary property lists encode and decode 2x–5x faster than JSON in Foundation
-/// (with native Date representation and smaller on-disk footprints). All disk writes
-/// run asynchronously on a dedicated serial background queue so the main thread is
-/// never blocked by serialization or atomic file I/O.
+/// Binary plist caches, written on a serial background queue.
 nonisolated enum CacheStorage {
     static let ioQueue = DispatchQueue(label: "com.symphony.cache-io", qos: .utility)
 
@@ -61,13 +56,7 @@ nonisolated enum CacheStorage {
         }
     }
 
-    static func removeFileAsync(at url: URL) {
-        ioQueue.async {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    static func removeDirectoryAsync(at url: URL) {
+    static func removeAsync(at url: URL) {
         ioQueue.async {
             try? FileManager.default.removeItem(at: url)
         }

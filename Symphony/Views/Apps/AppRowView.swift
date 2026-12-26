@@ -101,17 +101,12 @@ struct AppIconView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .clipShape(.rect(cornerRadius: cornerRadius))
-                } else if iconURL != nil && !didFailImageLoad {
-                    ZStack(alignment: .center) {
-                        placeholderIcon(cornerRadius: cornerRadius)
-                        ProgressView()
-                    }
-                } else if didLoad || didFailImageLoad {
-                    placeholderIcon(cornerRadius: cornerRadius)
                 } else {
                     ZStack(alignment: .center) {
                         placeholderIcon(cornerRadius: cornerRadius)
-                        ProgressView()
+                        if !didFailImageLoad && (iconURL != nil || !didLoad) {
+                            ProgressView()
+                        }
                     }
                 }
             }

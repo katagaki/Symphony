@@ -108,14 +108,7 @@ actor APIClient {
         request.setValue("Bearer \(try getToken())", forHTTPHeaderField: "Authorization")
 
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw APIError.invalidResponse
-        }
-        recordRateLimit(http)
-        // 204 No Content is the expected success response for DELETE
-        if !(200...299).contains(http.statusCode) {
-            try validateResponse(response, data: data)
-        }
+        try validateResponse(response, data: data)
     }
 
     func getData(url: URL) async throws -> Data {

@@ -36,12 +36,7 @@ final class LatestBuildCache {
     func load(forAppIDs appIDs: [String]) -> [String: CiBuildRun] {
         ensureLoaded()
         let idSet = Set(appIDs)
-        var result: [String: CiBuildRun] = [:]
-        result.reserveCapacity(min(entries.count, idSet.count))
-        for (appID, build) in entries where idSet.contains(appID) {
-            result[appID] = build
-        }
-        return result
+        return entries.filter { idSet.contains($0.key) }
     }
 
     func save(_ builds: [String: CiBuildRun], forAppIDs appIDs: [String]) {
