@@ -76,7 +76,7 @@ struct BuildRunDetailView: View {
                             if let sha = commit.commitSha {
                                 LabeledContent("Build.Source.Commit", value: String(sha.prefix(7)))
                                 NavigationLink("Compare Commits") {
-                                    CommitComparison(head: sha, previous: previous)
+                                    CommitComparison(head: sha, sourceRepository: commit.githubRepository, previous: previous)
                                 }
                             }
                             if let author = commit.author?.displayName {

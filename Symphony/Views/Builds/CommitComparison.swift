@@ -12,8 +12,10 @@ private struct Comparison: Decodable {
 }
 
 struct CommitComparison: View {
-    @AppStorage("githubRepository") private var repository = ""
+    @AppStorage("githubRepository") private var connectedRepository = ""
+    private var repository: String { sourceRepository ?? connectedRepository }
     let head: String
+    let sourceRepository: String?
     let previous: [CiBuildRun]
     @State private var base = ""
     @State private var commits: [Comparison.Entry] = []
@@ -53,6 +55,11 @@ struct CommitComparison: View {
         }
         .disabled(loading)
         .navigationTitle("Compare Commits")
+        .onAppear {
+            if base.isEmpty {
+                base = previous.first(where: { $0.attributes.completionStatus == .succeeded })?.attributes.sourceCommit?.commitSha ?? ""
+            }
+        }
         .onChange(of: base) { commits = []; error = nil }
         .onChange(of: repository) { commits = []; error = nil }
     }

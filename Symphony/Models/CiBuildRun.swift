@@ -19,6 +19,14 @@ nonisolated struct CiBuildRun: Codable, Identifiable, Sendable, Hashable {
         let commitSha: String?
         let message: String?
         let author: Author?
+        var webUrl: String?
+
+        var githubRepository: String? {
+            guard let webUrl, let url = URL(string: webUrl), url.host()?.lowercased() == "github.com",
+                  url.pathComponents.count >= 5, url.pathComponents[3] == "commit" else { return nil }
+            let repo = url.pathComponents[1...2].joined(separator: "/")
+            return repo.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil ? nil : repo
+        }
 
         nonisolated struct Author: Codable, Sendable, Hashable {
             let displayName: String?
