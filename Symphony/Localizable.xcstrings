@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Open and Don’t Ask Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後は確認せずに編集を開始"
+          }
+        }
+      }
+    },
+    "Confirm Before Editing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集前に確認"
+          }
+        }
+      }
+    },
     "Production" : {
       "localizations" : {
         "ja" : {

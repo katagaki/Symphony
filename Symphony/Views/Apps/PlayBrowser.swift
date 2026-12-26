@@ -9,6 +9,7 @@ struct PlayBrowser<Detail: View>: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AuthenticationManager.self) private var authManager
+    @AppStorage("confirmPlayEdit") private var confirmEdit = true
     @State private var selection: PlayApp?
     @State private var search = ""
     @State private var sort = AppSortOrder.name
@@ -131,6 +132,7 @@ struct PlayBrowser<Detail: View>: View {
                 Menu {
                     if let authorization {
                         Text(authorization.user?.profile?.email ?? "Google Play")
+                        Toggle("Confirm Before Editing", isOn: $confirmEdit)
                         Button("Disconnect", role: .destructive, action: disconnect)
                             .disabled(locked)
                     } else {

@@ -41,6 +41,7 @@ struct PlayView: View {
     @State private var message: String?
     @State private var change: Change?
     @State private var selection = PlayTrack.production
+    @AppStorage("confirmPlayEdit") private var confirmEdit = true
     @State private var opening = false
 
     private struct Change: Identifiable {
@@ -70,7 +71,7 @@ struct PlayView: View {
                                     .id(app.id)
                                 Button("Manage Releases") {
                                     package = app.packageName
-                                    opening = true
+                                    requestEdit()
                                 }
                             }
                             trackSections
@@ -86,6 +87,7 @@ struct PlayView: View {
                         .navigationBarBackButtonHidden(busy || edit != nil)
                     }
                 } disconnect: {
+                    confirmEdit = true
                     authorization.signOut()
                     package = ""
                     message = nil
@@ -109,8 +111,13 @@ struct PlayView: View {
         }
         .disabled(busy || authorization.loading)
         .task { if !demo { await authorization.restore() } }
-        .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
+        .alert("Open a publishing edit?", isPresented: $opening) {
             Button("Open Edit") { Task { await load() } }
+            Button("Open and Don’t Ask Again") {
+                confirmEdit = false
+                Task { await load() }
+            }
+            Button(role: .cancel) {}
         } message: {
             Text(package)
             Text("This replaces any uncommitted edit for this package under the same Google account.")
@@ -123,13 +130,22 @@ struct PlayView: View {
         }
     }
 
+    private func requestEdit() {
+        if confirmEdit {
+            opening = true
+        } else {
+            Task { await load() }
+        }
+    }
+
     private var manualAccess: some View {
         List {
             if edit == nil {
                 Section {
                     TextField("Package name", text: $package)
                     SecureField("OAuth access token", text: $token)
-                    Button("Open Edit") { opening = true }
+                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
+                    Button("Open Edit") { requestEdit() }
                         .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
                 } footer: {
                     Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
