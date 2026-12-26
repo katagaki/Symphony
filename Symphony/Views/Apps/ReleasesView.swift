@@ -3,6 +3,7 @@ import SwiftUI
 struct ReleasesView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
+    @State private var demoNotes: [String: [StoreNotes]] = [:]
     @State private var versions: [StoreVersion] = []
     @State private var error: String?
     @State private var creating = false
@@ -10,17 +11,17 @@ struct ReleasesView: View {
 
     var body: some View {
         List {
-            Section {
+            Section(app.attributes.name) {
                 Button("New Draft", systemImage: "plus") { creating = true }
                     .disabled(loading || error != nil)
                 if loading { ProgressView() }
                 if let error { Text(error).foregroundStyle(.red) }
                 ForEach(versions) { version in
                     NavigationLink {
-                        VersionNotes(version: version)
+                        VersionNotes(version: version, demoNotes: $demoNotes)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text("\(version.attributes.platform)  \(version.attributes.versionString)")
+                            Text("\(platformName(version.attributes.platform))  \(version.attributes.versionString)")
                             Text((version.attributes.appVersionState ?? "").replacingOccurrences(of: "_", with: " ").capitalized)
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
@@ -34,6 +35,10 @@ struct ReleasesView: View {
         .sheet(isPresented: $creating) {
             DraftForm(app: app) { versions.insert($0, at: 0) }
         }
+    }
+
+    private func platformName(_ platform: String) -> String {
+        ["IOS": "iOS", "MAC_OS": "macOS", "TV_OS": "tvOS", "VISION_OS": "visionOS"][platform] ?? platform
     }
 
     private func load() async {
@@ -108,6 +113,7 @@ private struct DraftForm: View {
 private struct VersionNotes: View {
     @Environment(AuthenticationManager.self) private var auth
     let version: StoreVersion
+    @Binding var demoNotes: [String: [StoreNotes]]
     @State private var notes: [StoreNotes] = []
     @State private var error: String?
     @State private var loading = true
@@ -121,7 +127,10 @@ private struct VersionNotes: View {
                 ForEach(notes.indices, id: \.self) { index in
                     let note = notes[index]
                     NavigationLink {
-                        NotesEditor(note: note) { notes[index] = $0 }
+                        NotesEditor(note: note) {
+                            notes[index] = $0
+                            if auth.isDemoMode { demoNotes[version.id] = notes }
+                        }
                     } label: {
                         VStack(alignment: .leading) {
                             Text(note.attributes.locale).font(.headline)
@@ -136,7 +145,7 @@ private struct VersionNotes: View {
             guard loading else { return }
             defer { loading = false }
             if auth.isDemoMode {
-                notes = ["en-US", "ja"].map { .init(id: $0, attributes: .init(locale: $0, whatsNew: nil)) }
+                notes = demoNotes[version.id] ?? ["en-US", "ja"].map { .init(id: $0, attributes: .init(locale: $0, whatsNew: nil)) }
             } else {
                 do { notes = try await auth.api?.notes(versionID: version.id) ?? [] }
                 catch { self.error = error.localizedDescription }
