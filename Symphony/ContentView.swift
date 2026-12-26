@@ -44,11 +44,8 @@ struct ContentView: View {
                             PlayView(demo: authManager.isDemoMode)
                                 .id(authManager.isDemoMode)
                         case .actions:
-                            if authManager.isDemoMode {
-                                DemoRepositories()
-                            } else {
-                                ActionsView()
-                            }
+                            ActionsView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
                         }
                     }
                     .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)

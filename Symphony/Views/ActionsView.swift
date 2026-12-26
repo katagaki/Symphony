@@ -23,12 +23,14 @@ private struct Runs: Decodable {
 }
 
 struct ActionsView: View {
+    let demo: Bool
+    @Environment(AuthenticationManager.self) private var authManager
+    @State private var path = NavigationPath()
+    @State private var history: [String: [Int: [Runs.Run]]] = [:]
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("githubRepository") private var repository = ""
     @State private var name = ""
     @State private var token = ""
-    @State private var workflows: [Workflows.Workflow]?
-    @State private var recent: [Int: [Runs.Run]] = [:]
     @State private var loading = false
     @State private var error: String?
 
@@ -36,16 +38,18 @@ struct ActionsView: View {
         let full_name: String
     }
 
-    @State private var repositories: [Repository] = []
+    @State private var repositories: [String] = []
     @State private var code: GitHubAuthorization.Code?
     @State private var authorizing: Task<Void, Never>?
     @State private var filter = ""
     @State private var restored = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ZStack {
-                if !signedIn, let auth = GitHubAuthorization.configured {
+                if demo || signedIn {
+                    repositoryList
+                } else if let auth = GitHubAuthorization.configured {
                     if let authorizing {
                         GitHubCodeBanner(code: code) { authorizing.cancel() }
                     } else {
@@ -71,14 +75,23 @@ struct ActionsView: View {
                         }
                     }
                 } else {
-                    content
+                    manualAccess
                 }
             }
-            .disabled(loading)
-            .navigationTitle("Actions")
+            .navigationDestination(for: String.self) { repo in
+                RepositoryWorkflows(
+                    name: repo,
+                    client: demo ? nil : .github(repo, token: token),
+                    recent: Binding(get: { history[repo] ?? [:] }, set: { history[repo] = $0 })
+                )
+            }
             .task {
                 guard !restored else { return }
                 restored = true
+                if demo {
+                    await listRepositories()
+                    return
+                }
                 do {
                     guard let saved = try KeychainService.load(for: .githubToken) else { return }
                     token = saved
@@ -90,63 +103,87 @@ struct ActionsView: View {
         }
     }
 
-    private var content: some View {
-        List {
-            if let workflows {
-                Text(repository).font(.headline)
-                WorkflowSections(workflows: workflows, client: .github(repository, token: token), recent: $recent)
-                if workflows.isEmpty { Text("No workflows found") }
-                Button("Change Repository") {
-                    self.workflows = nil
-                    Task { await listRepositories() }
-                }
-            } else if !token.isEmpty && signedIn {
-                Section("Repositories") {
-                    TextField("Filter repositories", text: $filter).autocorrectionDisabled()
-                    ForEach(repositories.filter { filter.isEmpty || $0.full_name.localizedCaseInsensitiveContains(filter) },
-                            id: \.full_name) { repo in
-                        Button {
-                            name = repo.full_name
-                            Task { await connect() }
-                        } label: {
-                            Label(repo.full_name, systemImage: "book.closed")
-                                .foregroundStyle(.primary)
+    private var repositoryList: some View {
+        let visible = repositories.filter { filter.isEmpty || $0.localizedCaseInsensitiveContains(filter) }
+        return List {
+            if let error { Text(error).foregroundStyle(.red) }
+            if visible.isEmpty && filter.isEmpty && !loading {
+                Button("Shared.Retry") { Task { await listRepositories() } }
+            }
+            ForEach(visible, id: \.self) { repo in
+                NavigationLink(value: repo) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "book.closed")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(repo.split(separator: "/").last.map(String.init) ?? repo).font(.headline)
+                            Text(repo).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
+                    .padding(.vertical, 4)
                 }
-            } else {
-                Section {
-                    TextField("owner/repository", text: $name)
-                    SecureField("GitHub access token", text: $token)
-                    Button("Connect") { Task { await connect() } }
-                        .disabled(name.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil || token.isEmpty)
-                } footer: {
-                    Text("GitHub sign-in is not configured in this build. You can use a personal access token.")
-                }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if loading && repositories.isEmpty {
+                ProgressView()
+            } else if visible.isEmpty && !filter.isEmpty {
+                ContentUnavailableView.search(text: filter)
+            }
+        }
+        .navigationTitle("Repositories")
+        .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter repositories")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .refreshable { await listRepositories() }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Image("GitHubActionsMark").resizable().frame(width: 24, height: 24)
+                    .accessibilityLabel("GitHub")
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if demo {
+                        Text("Demo Mode")
+                        Button("Shared.ExitDemoMode") { authManager.signOut() }
+                    } else {
+                        Button("Disconnect", role: .destructive) {
+                            KeychainService.delete(for: .githubToken)
+                            repository = ""
+                            name = ""
+                            token = ""
+                            repositories = []
+                            history = [:]
+                            filter = ""
+                            signedIn = false
+                            error = nil
+                        }
+                        .disabled(loading)
+                    }
+                } label: { Image(systemName: "ellipsis") }
+            }
+        }
+    }
+
+    private var manualAccess: some View {
+        Form {
+            Section {
+                TextField("owner/repository", text: $name)
+                SecureField("GitHub access token", text: $token)
+                Button("Connect") { Task { await connect() } }
+                    .disabled(name.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil || token.isEmpty)
+            } footer: {
+                Text("GitHub sign-in is not configured in this build. You can use a personal access token.")
+            }
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
             if loading { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
-            if signedIn {
-                Button("Disconnect", role: .destructive) {
-                    KeychainService.delete(for: .githubToken)
-                    repository = ""
-                    name = ""
-                    token = ""
-                    workflows = nil
-                    recent = [:]
-                    repositories = []
-                    filter = ""
-                    signedIn = false
-                    error = nil
-                }
-            }
         }
-        .refreshable {
-            guard signedIn else { return }
-            if workflows != nil { await connect() } else { await listRepositories() }
-        }
+        .disabled(loading)
+        .navigationTitle("Actions")
     }
 
     @State private var signedIn = false
@@ -174,6 +211,12 @@ struct ActionsView: View {
     }
 
     private func listRepositories() async {
+        if demo {
+            repositories = DemoData.apps.map {
+                "yorigami/" + $0.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
+            }.sorted()
+            return
+        }
         guard !loading else { return }
         loading = true
         defer { loading = false }
@@ -188,7 +231,7 @@ struct ActionsView: View {
                 if result.count < 100 { break }
                 page += 1
             }
-            repositories = all
+            repositories = Array(Set(all.map(\.full_name))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load repositories.") }
     }
 
@@ -199,25 +242,12 @@ struct ActionsView: View {
         error = nil
         do {
             let client = ProviderClient.github(name, token: token)
-            var all: [Workflows.Workflow] = []
-            var page = 1
-            while true {
-                let result: Workflows = try await client.get("/actions/workflows?per_page=100&page=\(page)")
-                all += result.workflows
-                if result.workflows.count < 100 { break }
-                page += 1
-            }
-            if try KeychainService.load(for: .githubToken) != token {
-                try KeychainService.save(token, for: .githubToken)
-            }
+            let _: Workflows = try await client.get("/actions/workflows?per_page=1")
+            try KeychainService.save(token, for: .githubToken)
             signedIn = true
             repository = name
-            workflows = all
-            recent = [:]
-            if !all.isEmpty {
-                let result: Runs = try await client.get("/actions/runs?per_page=100")
-                recent = Dictionary(grouping: result.workflow_runs, by: { $0.workflow_id ?? -1 })
-            }
+            repositories = [name]
+            path.append(name)
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
     }
 }
@@ -275,17 +305,21 @@ private struct WorkflowRuns: View {
     @State private var busy = false
     @State private var success = false
     @State private var pending: String?
+    @State private var showDispatch = false
 
     var body: some View {
         List {
             if workflow.state == "active" {
-                Section {
+                Section(isExpanded: $showDispatch) {
                     TextField("Branch or tag", text: $ref)
                     TextField("Inputs (optional JSON object)", text: $inputs, axis: .vertical)
                     Button("Run Workflow") { pending = "/actions/workflows/\(workflow.id)/dispatches" }
                         .disabled(ref.isEmpty)
-                } footer: {
                     Text("Manual runs require workflow_dispatch.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Label("Run Workflow", systemImage: "play.fill")
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
@@ -294,27 +328,26 @@ private struct WorkflowRuns: View {
             if success { Label("Request accepted", systemImage: "checkmark.circle") }
             Section("Recent Runs") {
                 ForEach(runs) { run in
-                    VStack(alignment: .leading) {
-                        let title = "#\(run.run_number)  \(run.display_title)"
+                    HStack {
                         if let url = run.html_url {
-                            Link(title, destination: url)
+                            Link(destination: url) { RunSummary(run: run) }
+                                .buttonStyle(.plain)
                         } else {
-                            Text(title)
+                            RunSummary(run: run)
                         }
-                        HStack {
-                            Text(run.conclusion ?? run.status).foregroundStyle(.secondary)
-                            Spacer()
-                            if run.status == "completed" {
-                                Button("Re-run") { pending = "/actions/runs/\(run.id)/rerun" }
-                            } else {
-                                Button("Cancel Run", role: .destructive) { pending = "/actions/runs/\(run.id)/cancel" }
-                            }
-                        }.font(.subheadline)
+                        Spacer()
+                        if run.status == "completed" {
+                            Button("Re-run") { pending = "/actions/runs/\(run.id)/rerun" }
+                        } else {
+                            Button("Cancel Run", role: .destructive) { pending = "/actions/runs/\(run.id)/cancel" }
+                        }
                     }.buttonStyle(.borderless)
                 }
             }
         }
+        .listStyle(.sidebar)
         .navigationTitle(workflow.name)
+        .navigationBarTitleDisplayMode(.large)
         .disabled(busy)
         .task { await update() }
         .refreshable { await update() }
@@ -388,42 +421,61 @@ private extension Workflows.Workflow {
     }
 }
 
-struct DemoRepositories: View {
-    @State private var filter = ""
-    @State private var history: [String: [Int: [Runs.Run]]] = [:]
-    private let workflows: [Workflows.Workflow] = [
-        .init(id: 1, name: "Build and Test", state: "active"),
-        .init(id: 2, name: "Publish to Google Play", state: "active"),
-        .init(id: 3, name: "Deploy Documentation", state: "active")
-    ]
-    private let repositories = DemoData.apps.map {
-        "yorigami/" + $0.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
-    }.sorted()
+private struct RepositoryWorkflows: View {
+    let name: String
+    let client: ProviderClient?
+    @Binding var recent: [Int: [Runs.Run]]
+    @AppStorage("githubRepository") private var repository = ""
+    @State private var workflows: [Workflows.Workflow]?
+    @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Repositories") {
-                    ForEach(repositories.filter { filter.isEmpty || $0.localizedCaseInsensitiveContains(filter) }, id: \.self) { repo in
-                        NavigationLink {
-                            List {
-                                WorkflowSections(
-                                    workflows: workflows,
-                                    client: nil,
-                                    recent: Binding(get: { history[repo] ?? [:] }, set: { history[repo] = $0 })
-                                )
-                            }
-                            .navigationTitle(repo)
-                            .navigationSubtitle("Demo Mode")
-                        } label: {
-                            Label(repo, systemImage: "book.closed")
-                        }
-                    }
-                }
+        List {
+            if let error {
+                Text(error).foregroundStyle(.red)
+                Button("Shared.Retry") { Task { await load() } }
             }
-            .searchable(text: $filter, prompt: "Filter repositories")
-            .navigationTitle("Actions")
-            .navigationSubtitle("Demo Mode")
+            if let workflows {
+                if workflows.isEmpty { Text("No workflows found") }
+                WorkflowSections(workflows: workflows, client: client, recent: $recent)
+            }
+        }
+        .overlay { if workflows == nil && error == nil { ProgressView() } }
+        .listStyle(.sidebar)
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.large)
+        .task { if workflows == nil { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        guard let client else {
+            workflows = [
+                .init(id: 1, name: "Build and Test", state: "active"),
+                .init(id: 2, name: "Publish to Google Play", state: "active"),
+                .init(id: 3, name: "Deploy Documentation", state: "active")
+            ]
+            return
+        }
+        error = nil
+        do {
+            var all: [Workflows.Workflow] = []
+            var page = 1
+            while true {
+                let result: Workflows = try await client.get("/actions/workflows?per_page=100&page=\(page)")
+                all += result.workflows
+                if result.workflows.count < 100 { break }
+                page += 1
+            }
+            try Task.checkCancellation()
+            repository = name
+            workflows = all
+            if !all.isEmpty {
+                let result: Runs = try await client.get("/actions/runs?per_page=100")
+                recent = Dictionary(grouping: result.workflow_runs, by: { $0.workflow_id ?? -1 })
+            }
+        } catch {
+            self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.")
         }
     }
 }
@@ -432,6 +484,8 @@ private struct WorkflowSections: View {
     let workflows: [Workflows.Workflow]
     let client: ProviderClient?
     @Binding var recent: [Int: [Runs.Run]]
+
+    @State private var collapsed: Set<Int> = []
 
     private func binding(for workflow: Workflows.Workflow) -> Binding<[Runs.Run]> {
         Binding {
@@ -443,7 +497,11 @@ private struct WorkflowSections: View {
 
     var body: some View {
         ForEach(workflows) { workflow in
-            Section {
+            Section(isExpanded: expanded(workflow.id)) {
+                let runs = binding(for: workflow).wrappedValue
+                ForEach(runs.prefix(3)) { run in
+                    RunSummary(run: run)
+                }
                 NavigationLink {
                     if let client {
                         WorkflowRuns(workflow: workflow, client: client, runs: binding(for: workflow))
@@ -452,29 +510,66 @@ private struct WorkflowSections: View {
                             .navigationSubtitle("Demo Mode")
                     }
                 } label: {
-                    Label(workflow.name, systemImage: "gearshape.2").font(.headline)
+                    Text("View Workflow").foregroundStyle(.tint)
                 }
-                let runs = binding(for: workflow).wrappedValue
-                ForEach(runs.prefix(3)) { run in
-                    HStack {
-                        Image(systemName: run.symbol)
-                            .foregroundStyle(run.color)
-                            .accessibilityLabel(run.conclusion ?? run.status)
-                        Text("#\(run.run_number)").foregroundStyle(.secondary)
-                        Text(run.display_title).lineLimit(2)
-                    }
-                    .font(.subheadline)
-                }
+            } header: {
+                Text(workflow.name)
             }
+        }
+    }
+
+    private func expanded(_ id: Int) -> Binding<Bool> {
+        Binding {
+            !collapsed.contains(id)
+        } set: { expand in
+            if expand { collapsed.remove(id) }
+            else { collapsed.insert(id) }
         }
     }
 }
 
+private struct RunSummary: View {
+    let run: Runs.Run
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: run.symbol)
+                .font(.title3)
+                .foregroundStyle(run.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(run.display_title).font(.subheadline.weight(.medium)).lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(verbatim: "#\(run.run_number)")
+                    Text(run.statusLabel)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private extension Runs.Run {
+    var statusLabel: LocalizedStringKey {
+        switch conclusion ?? status {
+        case "success": "Build.Status.Succeeded"
+        case "failure", "timed_out", "startup_failure": "Build.Status.Failed"
+        case "in_progress": "Build.Status.Running"
+        case "cancelled": "Build.Status.Canceled"
+        case "skipped": "Build.Status.Skipped"
+        case "queued", "waiting", "requested", "pending": "Build.Status.Pending"
+        default: "Build.Status.Unknown"
+        }
+    }
+
     var symbol: String {
         switch conclusion ?? status {
         case "success": "checkmark.circle.fill"
-        case "failure": "xmark.circle.fill"
+        case "failure", "timed_out", "startup_failure": "xmark.circle.fill"
+        case "cancelled", "skipped": "minus.circle.fill"
         case "in_progress": "arrow.triangle.2.circlepath.circle.fill"
         default: "clock.fill"
         }
@@ -483,7 +578,7 @@ private extension Runs.Run {
     var color: Color {
         switch conclusion ?? status {
         case "success": .green
-        case "failure": .red
+        case "failure", "timed_out", "startup_failure": .red
         case "in_progress": .blue
         default: .secondary
         }
