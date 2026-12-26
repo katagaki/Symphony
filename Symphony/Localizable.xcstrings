@@ -1,6 +1,466 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Prepare for Submission" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提出準備中"
+          }
+        }
+      }
+    },
+    "Pending Developer Release" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デベロッパによるリリース待ち"
+          }
+        }
+      }
+    },
+    "Pending Apple Release" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleによるリリース待ち"
+          }
+        }
+      }
+    },
+    "Ready for Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査提出準備完了"
+          }
+        }
+      }
+    },
+    "Waiting for Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査待ち"
+          }
+        }
+      }
+    },
+    "In Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査中"
+          }
+        }
+      }
+    },
+    "Accepted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認済み"
+          }
+        }
+      }
+    },
+    "Invalid Binary" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無効なバイナリ"
+          }
+        }
+      }
+    },
+    "Rejected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "却下"
+          }
+        }
+      }
+    },
+    "Metadata Rejected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メタデータ却下"
+          }
+        }
+      }
+    },
+    "Developer Rejected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デベロッパにより却下"
+          }
+        }
+      }
+    },
+    "Processing for Distribution" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配信準備中"
+          }
+        }
+      }
+    },
+    "Ready for Distribution" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配信準備完了"
+          }
+        }
+      }
+    },
+    "Replaced with New Version" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいバージョンに置き換え済み"
+          }
+        }
+      }
+    },
+    "Waiting for Export Compliance" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出コンプライアンス確認待ち"
+          }
+        }
+      }
+    },
+    "Upload Build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドをアップロード"
+          }
+        }
+      }
+    },
+    "Upload complete. Refresh after Apple finishes processing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロードが完了しました。Appleの処理が終了したら更新してください。"
+          }
+        }
+      }
+    },
+    "Uploaded" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロード日時"
+          }
+        }
+      }
+    },
+    "TestFlight expiration" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TestFlightの有効期限"
+          }
+        }
+      }
+    },
+    "Internal testing only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内部テスト専用"
+          }
+        }
+      }
+    },
+    "Expire in TestFlight" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TestFlightで配信を終了"
+          }
+        }
+      }
+    },
+    "Expire this TestFlight build?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドのTestFlight配信を終了しますか？"
+          }
+        }
+      }
+    },
+    "%@\nTesters will lose access. This cannot be undone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@\nテスターはこのビルドを利用できなくなります。この操作は取り消せません。"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "期限切れ"
+          }
+        }
+      }
+    },
+    "Processed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理済み"
+          }
+        }
+      }
+    },
+    "Processing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理中"
+          }
+        }
+      }
+    },
+    "Processing failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理に失敗しました"
+          }
+        }
+      }
+    },
+    "Build and Release" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドとリリース"
+          }
+        }
+      }
+    },
+    "Build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルド"
+          }
+        }
+      }
+    },
+    "Select a build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドを選択"
+          }
+        }
+      }
+    },
+    "Current build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のビルド"
+          }
+        }
+      }
+    },
+    "No eligible builds for this version." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンで選択できるビルドはありません。"
+          }
+        }
+      }
+    },
+    "Release" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリース"
+          }
+        }
+      }
+    },
+    "Manual" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動"
+          }
+        }
+      }
+    },
+    "After approval" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認後に自動で公開"
+          }
+        }
+      }
+    },
+    "Scheduled" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開日時を指定"
+          }
+        }
+      }
+    },
+    "Save Changes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を保存"
+          }
+        }
+      }
+    },
+    "Release Now" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ公開"
+          }
+        }
+      }
+    },
+    "Release on the App Store?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeで公開しますか？"
+          }
+        }
+      }
+    },
+    "Choose IPA or PKG" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPAまたはPKGを選択"
+          }
+        }
+      }
+    },
+    "Build number" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルド番号"
+          }
+        }
+      }
+    },
+    "Enter the version and build number from the signed file. Keep Conductor open until upload finishes." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名済みファイルのバージョンとビルド番号を入力してください。アップロードが完了するまでConductorを開いたままにしてください。"
+          }
+        }
+      }
+    },
+    "Choose an IPA or PKG file." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPAまたはPKGファイルを選択してください。"
+          }
+        }
+      }
+    },
+    "Submit for Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査に提出"
+          }
+        }
+      }
+    },
+    "Submit for Review?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査に提出しますか？"
+          }
+        }
+      }
+    },
+    "Check the existing submission in App Store Connect before continuing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store Connectで既存の審査提出内容を確認してください。"
+          }
+        }
+      }
+    },
     "Uploaded Builds" : {
       "localizations" : {
         "ja" : {
