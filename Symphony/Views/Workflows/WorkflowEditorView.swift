@@ -76,6 +76,10 @@ struct WorkflowEditorView: View {
         return nil
     }
 
+    private var scheduleTimeZone: String {
+        loadedAttributes?.scheduledStartCondition?.schedule?.timezone ?? "UTC"
+    }
+
     private var canSave: Bool {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedContainer = containerFilePath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -399,7 +403,7 @@ struct WorkflowEditorView: View {
                     }
                 }
                 if scheduleFrequency != .hourly {
-                    Stepper("Workflow.Editor.Time \(String(format: "%02d:%02d", scheduleHour, scheduleMinute))",
+                    Stepper("Workflow.Editor.Time \(scheduleTimeZone) \(String(format: "%02d:%02d", scheduleHour, scheduleMinute))",
                             value: $scheduleHour, in: 0...23)
                 }
                 TextField("Workflow.Editor.ScheduleBranchPlaceholder", text: $scheduleBranchText)
@@ -629,14 +633,18 @@ struct WorkflowEditorView: View {
     private func buildScheduledCondition() -> CiScheduledStartCondition? {
         guard scheduleEnabled else { return nil }
         let orderedDays = CiScheduledStartCondition.Schedule.Day.allCases.filter { scheduleDays.contains($0) }
+        let loadedSource = loadedAttributes?.scheduledStartCondition?.source
+        let source = loadedSource != nil && scheduleBranchText == Self.formatPatterns(loadedSource)
+            ? loadedSource
+            : Self.parseMatcher(allMatch: false, text: scheduleBranchText.isEmpty ? "main" : scheduleBranchText)
         return CiScheduledStartCondition(
-            source: Self.parseMatcher(allMatch: false, text: scheduleBranchText.isEmpty ? "main" : scheduleBranchText),
+            source: source,
             schedule: .init(
                 frequency: scheduleFrequency,
                 days: scheduleFrequency == .weekly ? orderedDays : nil,
                 hour: scheduleFrequency == .hourly ? nil : scheduleHour,
                 minute: scheduleMinute,
-                timezone: "UTC"
+                timezone: scheduleTimeZone
             )
         )
     }

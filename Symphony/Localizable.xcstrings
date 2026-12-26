@@ -10454,54 +10454,54 @@
         }
       }
     },
-    "Workflow.Editor.Time %@" : {
+    "Workflow.Editor.Time %@ %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Time (UTC): %@"
+            "value" : "Time (%1$@): %2$@"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uhrzeit (UTC): %@"
+            "value" : "Uhrzeit (%1$@): %2$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hora (UTC): %@"
+            "value" : "Hora (%1$@): %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heure (UTC) : %@"
+            "value" : "Heure (%1$@) : %2$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "時刻（UTC）：%@"
+            "value" : "時刻（%1$@）：%2$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시간(UTC): %@"
+            "value" : "시간(%1$@): %2$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "时间（UTC）：%@"
+            "value" : "时间（%1$@）：%2$@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "時間（UTC）：%@"
+            "value" : "時間（%1$@）：%2$@"
           }
         }
       }
