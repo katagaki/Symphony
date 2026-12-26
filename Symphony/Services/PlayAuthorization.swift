@@ -1,18 +1,8 @@
 @preconcurrency import GoogleSignIn
 import SwiftUI
 
-struct PlayApp: Decodable {
-    let packageName: String
-    let displayName: String?
-}
-
 @Observable
 final class PlayAuthorization {
-    private struct Page: Decodable {
-        let apps: [PlayApp]?
-        let nextPageToken: String?
-    }
-
     private let scopes = ["https://www.googleapis.com/auth/androidpublisher",
                           "https://www.googleapis.com/auth/playdeveloperreporting"]
     private(set) var user: GIDGoogleUser?
@@ -76,18 +66,7 @@ final class PlayAuthorization {
 
     private func discover() async throws {
         let client = ProviderClient(base: "https://playdeveloperreporting.googleapis.com", token: try await token())
-        var results: [PlayApp] = []
-        var page: String?
-        repeat {
-            var query = URLComponents()
-            var items = [URLQueryItem(name: "pageSize", value: "1000")]
-            if let page { items.append(URLQueryItem(name: "pageToken", value: page)) }
-            query.queryItems = items
-            let result: Page = try await client.get("/v1beta1/apps:search?" + (query.percentEncodedQuery ?? ""))
-            results += result.apps ?? []
-            page = result.nextPageToken
-        } while page?.isEmpty == false
-        apps = results.sorted { ($0.displayName ?? $0.packageName) < ($1.displayName ?? $1.packageName) }
+        apps = try await client.playApps()
     }
 }
 

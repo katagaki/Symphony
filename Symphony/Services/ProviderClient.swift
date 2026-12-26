@@ -3,6 +3,7 @@ import Foundation
 struct ProviderClient {
     let base: String
     let token: String
+    var session: URLSession = .shared
 
     func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
@@ -13,7 +14,7 @@ struct ProviderClient {
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
