@@ -67,18 +67,6 @@ final class AppIconCache {
     private let processingGracePeriod: TimeInterval = 2 * 3600
     private let maxAge: TimeInterval = 7 * 24 * 3600 // Drop iTunes entries untouched for a week.
 
-    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
     private init() {
         plistURL = CacheStorage.cachesDirectory.appendingPathComponent("AppIconCache.plist")
         legacyJSONURL = CacheStorage.cachesDirectory.appendingPathComponent("AppIconCache.json")
@@ -164,7 +152,7 @@ final class AppIconCache {
         let key = app.attributes.bundleId
         let succeeded = runs.compactMap { run -> (CiBuildRun, Date)? in
             guard run.attributes.completionStatus == .succeeded,
-                  let finishedAt = run.attributes.finishedDate.flatMap(Self.parseDate) else { return nil }
+                  let finishedAt = run.attributes.finishedDate.flatMap(APIDate.parse) else { return nil }
             return (run, finishedAt)
         }
         // Apps seen for the first time get their icon from loadIcon instead.
@@ -318,10 +306,6 @@ final class AppIconCache {
             interval = buildRecheckInterval
         }
         return Date().timeIntervalSince(checked) >= interval
-    }
-
-    private static func parseDate(_ string: String) -> Date? {
-        isoFormatterWithFractional.date(from: string) ?? isoFormatter.date(from: string)
     }
 
     // MARK: - Persistence

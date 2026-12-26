@@ -15,18 +15,6 @@ struct WorkflowDetailView: View {
     @State private var error: String?
     @State private var loadError: String?
 
-    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
     init(
         workflow: CiWorkflow,
         api: AppStoreConnectAPI,
@@ -206,7 +194,7 @@ struct WorkflowDetailView: View {
                 if let lastModified = wf.attributes.lastModifiedDate {
                     Section("Workflow.Detail.Activity") {
                         LabeledContent("Workflow.Detail.LastModified") {
-                            Text(Self.formatDate(lastModified))
+                            Text(APIDate.displayText(lastModified))
                         }
                     }
                 }
@@ -340,13 +328,5 @@ struct WorkflowDetailView: View {
             parts.append(String(localized: "Workflow.Action.Required"))
         }
         return parts.joined(separator: " · ")
-    }
-
-    private static func formatDate(_ dateString: String) -> String {
-        guard let date = isoFormatterWithFractional.date(from: dateString)
-                ?? isoFormatter.date(from: dateString) else {
-            return dateString
-        }
-        return date.formatted(date: .abbreviated, time: .shortened)
     }
 }

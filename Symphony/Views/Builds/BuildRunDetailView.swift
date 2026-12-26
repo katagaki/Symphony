@@ -45,13 +45,13 @@ struct BuildRunDetailView: View {
 
                     Section {
                         if let created = currentBuildRun?.attributes.createdDate {
-                            LabeledContent("Build.Detail.Created", value: formatDate(created))
+                            LabeledContent("Build.Detail.Created", value: APIDate.displayText(created))
                         }
                         if let started = currentBuildRun?.attributes.startedDate {
-                            LabeledContent("Build.Detail.Started", value: formatDate(started))
+                            LabeledContent("Build.Detail.Started", value: APIDate.displayText(started))
                         }
                         if let finished = currentBuildRun?.attributes.finishedDate {
-                            LabeledContent("Build.Detail.Finished", value: formatDate(finished))
+                            LabeledContent("Build.Detail.Finished", value: APIDate.displayText(finished))
                         }
                         // There is no official API to cancel a build, so builds are
                         // stopped from the App Store Connect website instead.
@@ -193,25 +193,5 @@ struct BuildRunDetailView: View {
             return
         }
         openURL(url)
-    }
-
-    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private func formatDate(_ isoString: String) -> String {
-        guard let date = Self.isoFormatterWithFractional.date(from: isoString)
-                ?? Self.isoFormatter.date(from: isoString) else {
-            return isoString
-        }
-        return date.formatted(date: .abbreviated, time: .shortened)
     }
 }
