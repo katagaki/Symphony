@@ -1,0 +1,3 @@
+GOOGLE_IOS_CLIENT_PREFIX = unconfigured
+GITHUB_CLIENT_ID = unconfigured
+#include? "OAuth.generated.xcconfig"
