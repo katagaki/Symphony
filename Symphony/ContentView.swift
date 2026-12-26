@@ -16,7 +16,44 @@ struct ContentView: View {
     @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
     @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
 
+    @State private var tab = 0
+
     var body: some View {
+        TabView(selection: $tab) {
+            Tab("App Store", systemImage: "app.badge", value: 0) {
+                appleContent
+                    .id(authManager.selectedAccountID)
+            }
+            Tab("Google Play", systemImage: "play.fill", value: 1) {
+                PlayView()
+            }
+            Tab("Actions", systemImage: "gearshape.2", value: 2) {
+                ActionsView()
+            }
+        }
+        .onChange(of: authManager.selectedAccountID) {
+            path = NavigationPath()
+            selectedApp = nil
+            detailPath = NavigationPath()
+        }
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active {
+                authManager.reloadAccountsIfNeeded()
+            }
+        }
+        .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in
+            guard let app, authManager.isAuthenticated else { return }
+            tab = 0
+            if horizontalSizeClass == .regular {
+                selectedApp = app
+            } else {
+                path = NavigationPath([app])
+            }
+            IntentNavigator.shared.pendingApp = nil
+        }
+    }
+
+    private var appleContent: some View {
         Group {
             if authManager.isAuthenticated {
                 if horizontalSizeClass == .regular {
@@ -28,20 +65,7 @@ struct ContentView: View {
                 OnboardingView()
             }
         }
-        .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active {
-                authManager.reloadAccountsIfNeeded()
-            }
-        }
-        .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in
-            guard let app, authManager.isAuthenticated else { return }
-            if horizontalSizeClass == .regular {
-                selectedApp = app
-            } else {
-                path = NavigationPath([app])
-            }
-            IntentNavigator.shared.pendingApp = nil
-        }
+
     }
 
     private var stackView: some View {
@@ -52,7 +76,7 @@ struct ContentView: View {
                         .navigationTransition(.zoom(sourceID: app.id, in: namespace))
                 }
                 .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun)
+                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                 }
         }
     }
@@ -75,7 +99,7 @@ struct ContentView: View {
                     }
                 }
                 .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun)
+                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                 }
             }
         }

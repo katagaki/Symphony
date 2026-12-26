@@ -1,0 +1,160 @@
+import SwiftUI
+
+private struct PlayEdit: Decodable {
+    let id: String
+}
+
+private struct Tracks: Decodable {
+    let tracks: [Track]?
+    struct Track: Codable {
+        let track: String
+        var releases: [Release]?
+    }
+    struct Release: Codable {
+        let name: String?
+        let versionCodes: [String]?
+        var status: String
+        let userFraction: Double?
+        let releaseNotes: [Note]?
+        let countryTargeting: Targeting?
+        let inAppUpdatePriority: Int?
+    }
+    struct Note: Codable {
+        let language: String
+        let text: String?
+    }
+    struct Targeting: Codable {
+        let countries: [String]?
+        let includeRestOfWorld: Bool?
+    }
+}
+
+struct PlayView: View {
+    @AppStorage("playPackage") private var package = ""
+    @State private var token = ""
+    @State private var edit: PlayEdit?
+    @State private var tracks: [Tracks.Track] = []
+    @State private var busy = false
+    @State private var message: String?
+    @State private var change: Change?
+    @State private var opening = false
+
+    private struct Change: Identifiable {
+        let track: Tracks.Track
+        let index: Int
+        let action: String
+        var id: String { track.track }
+    }
+
+    private var client: ProviderClient {
+        .init(base: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits", token: token)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if edit == nil {
+                    Section {
+                        TextField("Package name", text: $package)
+                        SecureField("OAuth access token", text: $token)
+                        Button("Load Tracks") { opening = true }
+                            .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
+                    } footer: {
+                        Text("Use a Google OAuth access token with the androidpublisher scope. The token stays in memory only.")
+                    }
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } else {
+                    Section(package) {
+                        Button("Close Edit") { Task { await close() } }
+                        if tracks.isEmpty && !busy { Text("No tracks available") }
+                    }
+                }
+                if busy { ProgressView() }
+                if let message { Text(message) }
+                ForEach(tracks, id: \.track) { track in
+                    Section(track.track) {
+                        let releases = track.releases ?? []
+                        if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
+                        ForEach(releases.indices, id: \.self) { index in
+                            releaseRow(track, releases[index], index)
+                        }
+                    }
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Google Play")
+            .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
+                Button("Open Edit") { Task { await load() } }
+            } message: {
+                Text("This replaces any uncommitted edit for this package under the same Google account.")
+            }
+            .alert(item: $change) { selected in
+                Alert(title: Text(selected.action),
+                      message: Text("\(package) · \(selected.track.track) · \(selected.track.releases?[selected.index].name ?? "")"),
+                      primaryButton: .destructive(Text("Commit Change")) { Task { await commit(selected) } },
+                      secondaryButton: .cancel())
+            }
+        }
+    }
+
+    private func releaseRow(_ track: Tracks.Track, _ release: Tracks.Release, _ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(release.name ?? (release.versionCodes ?? []).joined(separator: ", ")).font(.headline)
+            Text(release.status).foregroundStyle(.secondary)
+            if let fraction = release.userFraction {
+                ProgressView(value: fraction) { Text(fraction, format: .percent) }
+                if release.status == "inProgress" || release.status == "halted" {
+                    let action = release.status == "inProgress" ? String(localized: "Halt Rollout") : String(localized: "Resume Rollout")
+                    Button(action) { change = Change(track: track, index: index, action: action) }
+                        .buttonStyle(.borderless)
+                }
+            }
+            ForEach(release.releaseNotes ?? [], id: \.language) { note in
+                DisclosureGroup(note.language) { Text(note.text ?? "") }
+            }
+        }
+    }
+
+    private func load() async {
+        busy = true
+        defer { busy = false }
+        message = nil
+        do {
+            let created = try JSONDecoder().decode(PlayEdit.self, from: await client.request("", method: "POST", body: Data("{}".utf8)))
+            edit = created
+            let result: Tracks = try await client.get("/\(created.id)/tracks")
+            tracks = result.tracks ?? []
+        } catch { message = error.localizedDescription }
+    }
+
+    private func close() async {
+        guard let edit else { return }
+        busy = true
+        message = nil
+        do { _ = try await client.request("/\(edit.id)", method: "DELETE") }
+        catch { message = error.localizedDescription }
+        self.edit = nil
+        tracks = []
+        token = ""
+        busy = false
+    }
+
+    private func commit(_ change: Change) async {
+        guard let edit else { return }
+        busy = true
+        defer {
+            busy = false
+            self.edit = nil
+            tracks = []
+        }
+        do {
+            var track = change.track
+            let halt = track.releases?[change.index].status == "inProgress"
+            track.releases?[change.index].status = halt ? "halted" : "inProgress"
+            let name = track.track.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            _ = try await client.request("/\(edit.id)/tracks/\(name)", method: "PUT", body: JSONEncoder().encode(track))
+            _ = try await client.request("/\(edit.id):commit", method: "POST")
+            message = String(localized: "Change committed. Reload tracks to check the release.")
+        } catch { message = error.localizedDescription }
+    }
+}
