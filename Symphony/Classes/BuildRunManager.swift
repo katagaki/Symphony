@@ -94,7 +94,7 @@ final class BuildRunManager {
                 async let fetchedRefs = api.listGitReferences(forRepositoryID: repoID)
                 // Pull requests are optional; a failure here shouldn't block branch selection.
                 async let fetchedPRs: [ScmPullRequest] = (try? await api.listPullRequests(forRepositoryID: repoID)) ?? []
-                gitReferences = try await fetchedRefs
+                gitReferences = try await fetchedRefs.filter { $0.attributes.isDeleted != true }
                 pullRequests = (await fetchedPRs).filter { $0.attributes.isClosed != true }
             }
         } catch {
