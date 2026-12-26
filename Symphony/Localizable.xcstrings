@@ -1,6 +1,96 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Uploaded Builds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロード済みのビルド"
+          }
+        }
+      }
+    },
+    "This build is already on this track." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドはすでにこのトラックに含まれています。"
+          }
+        }
+      }
+    },
+    "Adds the build to a draft without starting a rollout." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドを下書きに追加します。公開は開始されません。"
+          }
+        }
+      }
+    },
+    "Upload only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロードのみ"
+          }
+        }
+      }
+    },
+    "Choose AAB or APK" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AABまたはAPKを選択"
+          }
+        }
+      }
+    },
+    "Choose an AAB or APK file." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AABまたはAPKファイルを選択してください。"
+          }
+        }
+      }
+    },
+    "No uploaded builds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップロード済みのビルドはありません"
+          }
+        }
+      }
+    },
+    "Upload build?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドをアップロードしますか？"
+          }
+        }
+      }
+    },
+    "Add build to draft?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドを下書きに追加しますか？"
+          }
+        }
+      }
+    },
     "Open and Don’t Ask Again" : {
       "localizations" : {
         "ja" : {

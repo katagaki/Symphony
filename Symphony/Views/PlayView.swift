@@ -5,7 +5,7 @@ private struct PlayEdit: Decodable {
     let id: String
 }
 
-private struct Tracks: Decodable {
+struct Tracks: Decodable {
     let tracks: [Track]?
     struct Track: Codable {
         let track: String
@@ -13,7 +13,7 @@ private struct Tracks: Decodable {
     }
     struct Release: Codable {
         let name: String?
-        let versionCodes: [String]?
+        var versionCodes: [String]?
         var status: String
         let userFraction: Double?
         let releaseNotes: [Note]?
@@ -43,6 +43,7 @@ struct PlayView: View {
     @State private var change: Change?
     @State private var selection = PlayTrack.production
     @AppStorage("confirmPlayEdit") private var confirmEdit = true
+    @State private var showingBuilds = false
     @State private var opening = false
 
     private struct Change: Identifiable {
@@ -128,6 +129,16 @@ struct PlayView: View {
             let warning = String(localized: "This replaces any uncommitted edit for this package under the same Google account.")
             Text(verbatim: package + "\n\n" + warning)
         }
+        .sheet(isPresented: $showingBuilds) {
+            if let edit {
+                PlayBuilds(package: package, edit: edit.id, tracks: tracks, selection: selection, client: client, finished: { result in
+                    showingBuilds = false
+                    self.edit = nil
+                    tracks = []
+                    message = result
+                })
+            }
+        }
         .alert(item: $change) { selected in
             Alert(title: Text(selected.action),
                   message: Text("\(package) · \(selected.track.track) · \(selected.track.releases?[selected.index].name ?? "")"),
@@ -166,6 +177,7 @@ struct PlayView: View {
     @ViewBuilder private var trackSections: some View {
         if edit != nil {
             Section(package) {
+                Button("Uploaded Builds", systemImage: "shippingbox") { showingBuilds = true }
                 Button("Close Edit") { Task { await close() } }
                 if !busy && !tracks.contains(where: { PlayTrack($0.track) == selection }) { Text("No releases") }
             }
@@ -271,11 +283,17 @@ struct DemoPlayTracks: View {
     let app: PlayApp
     @State private var selection = PlayTrack.production
     @State private var halted = false
+    @State private var showingBuilds = false
+    @State private var drafts: [PlayTrack: Int] = [:]
 
     var body: some View {
         List {
             PlayAppHeader(app: app, demo: true)
             PlayTrackPicker(selection: $selection)
+            Button("Uploaded Builds", systemImage: "shippingbox") { showingBuilds = true }
+            if let code = drafts[selection] {
+                LabeledContent("Draft", value: String(code))
+            }
             switch selection {
             case .production:
                 ReleaseRow(release: .init(
@@ -303,5 +321,12 @@ struct DemoPlayTracks: View {
         .contentMargins(.top, 0, for: .scrollContent)
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle("")
+        .sheet(isPresented: $showingBuilds) {
+            PlayBuilds(package: app.packageName, edit: "", tracks: [], selection: selection, client: nil) { _ in
+                showingBuilds = false
+            } demoSave: { track, code in
+                drafts[track] = code
+            }
+        }
     }
 }

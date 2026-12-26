@@ -15,6 +15,25 @@ struct ProviderClient {
         }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await session.data(for: request)
+        return try checked(data, response)
+    }
+
+    func uploadPlayBuild(file: URL, edit: String) async throws -> Data {
+        guard var parts = URLComponents(string: base), parts.host == "androidpublisher.googleapis.com",
+              parts.scheme == "https" else { throw URLError(.badURL) }
+        let collection = file.pathExtension.lowercased() == "aab" ? "bundles" : "apks"
+        parts.path = "/upload" + parts.path + "/\(edit)/\(collection)"
+        parts.queryItems = [.init(name: "uploadType", value: "media")]
+        guard let url = parts.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: 600)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await session.upload(for: request, fromFile: file)
+        return try checked(data, response)
+    }
+
+    private func checked(_ data: Data, _ response: URLResponse) throws -> Data {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
             throw HTTPFailure(status: http.statusCode)
