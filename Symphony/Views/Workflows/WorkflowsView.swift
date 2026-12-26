@@ -107,6 +107,16 @@ struct WorkflowsView: View {
         }
         .animation(.smooth, value: manager?.isShowingStaleData == true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    ReleasesView(app: app)
+                } label: {
+                    Label("Releases", systemImage: "shippingbox")
+                        .labelStyle(.titleOnly)
+                }
+            }
+        }
         .alert(
             "Workflows.FailedToUpdate",
             isPresented: Binding(

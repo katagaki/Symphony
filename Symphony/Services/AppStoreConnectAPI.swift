@@ -13,7 +13,7 @@ actor AppStoreConnectAPI {
         self.client = client
     }
 
-    private func getAllPages<T: Decodable & Sendable>(path: String, queryItems: [URLQueryItem]) async throws -> [T] {
+    func getAllPages<T: Decodable & Sendable>(path: String, queryItems: [URLQueryItem]) async throws -> [T] {
         var response: APIListResponse<T> = try await client.get(path: path, queryItems: queryItems)
         var items = response.data
         while let next = response.links?.next.flatMap(URL.init(string:)) {
