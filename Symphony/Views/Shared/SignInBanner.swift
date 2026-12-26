@@ -19,7 +19,7 @@ struct SignInBanner<Action: View>: View {
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(message)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary.opacity(0.72))
                 }
                 action()
                 if let error {

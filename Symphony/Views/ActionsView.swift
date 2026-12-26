@@ -60,7 +60,7 @@ struct ActionsView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
                             .foregroundStyle(colorScheme == .dark ? Color.black : .white)
-                            .background(.primary, in: Capsule())
+                            .background(colorScheme == .dark ? Color.white : .black, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
