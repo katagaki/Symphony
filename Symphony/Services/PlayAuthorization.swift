@@ -69,22 +69,3 @@ final class PlayAuthorization {
         apps = try await client.playApps()
     }
 }
-
-struct GoogleLoginButton: UIViewRepresentable {
-    let authorization: PlayAuthorization
-
-    func makeUIView(context: Context) -> GIDSignInButton {
-        let button = GIDSignInButton()
-        button.style = .wide
-        button.addAction(UIAction { [weak button] _ in
-            guard var presenter = button?.window?.rootViewController else { return }
-            while let next = presenter.presentedViewController { presenter = next }
-            Task { await authorization.signIn(from: presenter) }
-        }, for: .touchUpInside)
-        return button
-    }
-
-    func updateUIView(_ uiView: GIDSignInButton, context: Context) {
-        uiView.colorScheme = context.environment.colorScheme == .dark ? .dark : .light
-    }
-}

@@ -22,6 +22,7 @@ private struct Runs: Decodable {
 }
 
 struct ActionsView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("githubRepository") private var repository = ""
     @State private var name = ""
     @State private var token = ""
@@ -83,10 +84,24 @@ struct ActionsView: View {
                         if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
                     }
                 } else if let auth = GitHubAuthorization.configured {
-                    Section {
-                        Button("Sign in with GitHub") { signIn(auth) }
-                    } footer: {
-                        Text("GitHub will request full access to public and private repositories for workflows and commit comparisons.")
+                    SignInBanner(
+                        image: "GitHubActionsMark",
+                        title: "GitHub Actions",
+                        message: "GitHub will request full access to public and private repositories for workflows and commit comparisons."
+                    ) {
+                        Button {
+                            signIn(auth)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(decorative: "GitHubActionsMark").resizable().frame(width: 20, height: 20)
+                                Text("Sign in with GitHub").font(.callout.weight(.medium))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .foregroundStyle(colorScheme == .dark ? Color.black : .white)
+                            .background(.primary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 } else {
                     Section {

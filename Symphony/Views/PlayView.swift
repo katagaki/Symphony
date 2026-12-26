@@ -85,9 +85,13 @@ struct PlayView: View {
                                 }
                             }
                         } else {
-                            GoogleLoginButton(authorization: authorization)
-                                .frame(height: 50)
-                                .listRowBackground(Color.clear)
+                            SignInBanner(
+                                image: "PlayStoreLogo",
+                                title: "Google Play Console",
+                                message: "Sign in to view releases and manage staged rollouts."
+                            ) {
+                                GoogleLoginButton(authorization: authorization)
+                            }
                         }
                         if authorization.loading { ProgressView() }
                         if let error = authorization.error { Text(error).foregroundStyle(.red) }
