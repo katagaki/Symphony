@@ -125,8 +125,8 @@ struct PlayView: View {
             }
             Button(role: .cancel) {}
         } message: {
-            Text(package)
-            Text("This replaces any uncommitted edit for this package under the same Google account.")
+            let warning = String(localized: "This replaces any uncommitted edit for this package under the same Google account.")
+            Text(verbatim: package + "\n\n" + warning)
         }
         .alert(item: $change) { selected in
             Alert(title: Text(selected.action),
