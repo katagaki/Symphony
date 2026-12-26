@@ -418,6 +418,8 @@ final class BuildRunManager {
                 switch status {
                 case COMPRESSION_STATUS_OK:
                     let outputSize = bufferSize - stream.dst_size
+                    // Truncated input never reports an end; it just stops making progress.
+                    if outputSize == 0 && stream.src_size == 0 { return }
                     if outputSize > 0 {
                         decompressed.append(destinationBuffer, count: outputSize)
                     }
@@ -441,13 +443,24 @@ final class BuildRunManager {
     // MARK: - Gzip Decompression
 
     private nonisolated static func decompressGzip(data: Data) -> Data? {
-        // Check for gzip magic number
-        guard data.count >= 10, data[data.startIndex] == 0x1f, data[data.startIndex + 1] == 0x8b else {
-            return nil
-        }
+        let bytes = [UInt8](data)
+        guard bytes.count >= 10, bytes[0] == 0x1f, bytes[1] == 0x8b else { return nil }
 
-        // Skip gzip header (minimum 10 bytes)
-        let sourceData = data.dropFirst(10)
-        return decompressRawDeflate(data: sourceData)
+        // Optional header fields follow the fixed 10 bytes, as flagged in byte 3 (RFC 1952).
+        let flags = bytes[3]
+        var offset = 10
+        if flags & 0x04 != 0 {
+            guard bytes.count >= offset + 2 else { return nil }
+            offset += 2 + Int(bytes[offset]) + Int(bytes[offset + 1]) << 8
+        }
+        for textField: UInt8 in [0x08, 0x10] where flags & textField != 0 {
+            guard offset < bytes.count, let end = bytes[offset...].firstIndex(of: 0) else { return nil }
+            offset = end + 1
+        }
+        if flags & 0x02 != 0 {
+            offset += 2
+        }
+        guard offset < bytes.count else { return nil }
+        return decompressRawDeflate(data: Data(bytes[offset...]))
     }
 }
