@@ -17,7 +17,6 @@ nonisolated enum KeychainService {
     nonisolated static func save(_ value: String, for key: Key) throws {
         guard let data = value.data(using: .utf8) else { return }
 
-        // Delete existing item first
         delete(for: key)
 
         let query: [String: Any] = [
@@ -34,7 +33,7 @@ nonisolated enum KeychainService {
         }
     }
 
-    nonisolated static func load(for key: Key) -> String? {
+    nonisolated static func load(for key: Key) throws -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
@@ -46,8 +45,9 @@ nonisolated enum KeychainService {
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
+        if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data else {
-            return nil
+            throw KeychainError.loadFailed(status)
         }
 
         return String(data: data, encoding: .utf8)
@@ -61,12 +61,6 @@ nonisolated enum KeychainService {
         ]
 
         SecItemDelete(query as CFDictionary)
-    }
-
-    nonisolated static func hasCredentials() -> Bool {
-        load(for: .issuerID) != nil
-            && load(for: .keyID) != nil
-            && load(for: .privateKey) != nil
     }
 
     nonisolated static func deleteAll() {
@@ -95,8 +89,8 @@ nonisolated enum KeychainService {
         }
     }
 
-    nonisolated static func loadAccounts() -> [Account]? {
-        guard let string = load(for: .accounts),
+    nonisolated static func loadAccounts() throws -> [Account]? {
+        guard let string = try load(for: .accounts),
               let data = string.data(using: .utf8),
               let accounts = try? JSONDecoder().decode([Account].self, from: data) else {
             return nil
@@ -104,19 +98,24 @@ nonisolated enum KeychainService {
         return accounts
     }
 
-    nonisolated static func loadSelectedAccountID() -> UUID? {
-        guard let string = load(for: .selectedAccount) else { return nil }
+    nonisolated static func loadSelectedAccountID() throws -> UUID? {
+        guard let string = try load(for: .selectedAccount) else { return nil }
         return UUID(uuidString: string)
     }
 }
 
 nonisolated enum KeychainError: LocalizedError {
     case saveFailed(OSStatus)
+    case loadFailed(OSStatus)
 
     var errorDescription: String? {
         switch self {
         case .saveFailed(let status):
             return "Failed to save to Keychain (status: \(status))"
+        case .loadFailed(errSecInteractionNotAllowed):
+            return "Your accounts can't be read while the device is locked. Unlock it and try again."
+        case .loadFailed(let status):
+            return "Failed to read from Keychain (status: \(status))"
         }
     }
 }

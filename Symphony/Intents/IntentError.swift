@@ -15,6 +15,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
 extension AuthenticationManager {
     /// The API for the selected account, or an error Shortcuts can show when there isn't one.
     func intentAPI() throws -> AppStoreConnectAPI {
+        reloadAccountsIfNeeded()
+        if let keychainError { throw keychainError }
         guard let api else { throw IntentError.notSignedIn }
         return api
     }

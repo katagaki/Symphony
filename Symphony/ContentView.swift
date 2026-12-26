@@ -10,6 +10,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var namespace
     @State private var path = ScreenshotScreen.current?.path ?? NavigationPath()
     @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
@@ -25,6 +26,11 @@ struct ContentView: View {
                 }
             } else {
                 OnboardingView()
+            }
+        }
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active {
+                authManager.reloadAccountsIfNeeded()
             }
         }
         .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in

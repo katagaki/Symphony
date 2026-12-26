@@ -15,6 +15,8 @@ final class AuthenticationManager {
     private(set) var accounts: [Account] = []
     private(set) var selectedAccountID: UUID?
     private(set) var api: AppStoreConnectAPI?
+    /// Set while stored accounts exist but can't be read, such as after a launch on a locked device.
+    private(set) var keychainError: Error?
 
     init() {
         loadFromKeychain()
@@ -78,6 +80,10 @@ final class AuthenticationManager {
         do {
             let testAPI = AppStoreConnectAPI(client: APIClient(credentials: creds))
             _ = try await testAPI.listApps()
+
+            // Saving replaces the whole stored list, so it must have been read first.
+            reloadAccountsIfNeeded()
+            if let keychainError { throw keychainError }
 
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
             let account = Account(
@@ -151,6 +157,7 @@ final class AuthenticationManager {
         AppListCache.shared.clearAll()
         WorkflowCache.shared.clearAll()
         LatestBuildCache.shared.clearAll()
+        keychainError = nil
         accounts = []
         selectedAccountID = nil
         api = nil
@@ -173,10 +180,24 @@ final class AuthenticationManager {
         KeychainService.saveAccounts(accounts, selectedID: selectedAccountID)
     }
 
+    func reloadAccountsIfNeeded() {
+        guard keychainError != nil else { return }
+        loadFromKeychain()
+    }
+
     private func loadFromKeychain() {
-        if let storedAccounts = KeychainService.loadAccounts(), !storedAccounts.isEmpty {
+        do {
+            try readKeychain()
+            keychainError = nil
+        } catch {
+            keychainError = error
+        }
+    }
+
+    private func readKeychain() throws {
+        if let storedAccounts = try KeychainService.loadAccounts(), !storedAccounts.isEmpty {
+            let storedSelection = try KeychainService.loadSelectedAccountID()
             accounts = storedAccounts
-            let storedSelection = KeychainService.loadSelectedAccountID()
             selectedAccountID = storedAccounts.contains(where: { $0.id == storedSelection })
                 ? storedSelection
                 : storedAccounts.first?.id
@@ -185,9 +206,9 @@ final class AuthenticationManager {
         }
 
         // Migrate a legacy single-account credential set into a "Default" account.
-        if let issuer = KeychainService.load(for: .issuerID),
-           let key = KeychainService.load(for: .keyID),
-           let pk = KeychainService.load(for: .privateKey) {
+        if let issuer = try KeychainService.load(for: .issuerID),
+           let key = try KeychainService.load(for: .keyID),
+           let pk = try KeychainService.load(for: .privateKey) {
             let account = Account(
                 name: String(localized: "Accounts.DefaultName"),
                 issuerID: issuer,
