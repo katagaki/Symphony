@@ -31,6 +31,7 @@ private struct Tracks: Decodable {
 }
 
 struct PlayView: View {
+    let demo: Bool
     @AppStorage("playPackage") private var package = ""
     @State private var token = ""
     @State private var authorization = PlayAuthorization()
@@ -54,105 +55,102 @@ struct PlayView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                if edit == nil, PlayAuthorization.configured, authorization.user == nil {
-                    SignInBanner(
-                        image: "PlayStoreLogo",
-                        title: "Google Play Console",
-                        message: "Sign in to view releases and manage staged rollouts.",
-                        error: authorization.error
-                    ) {
-                        GoogleLoginButton(authorization: authorization)
-                        if authorization.loading { ProgressView() }
+        ZStack {
+            if demo || authorization.user != nil {
+                PlayBrowser(authorization: demo ? nil : authorization, locked: busy || edit != nil) { app in
+                    if demo {
+                        DemoPlayTracks(app: app)
+                    } else {
+                        List {
+                            PlayAppHeader(app: app, demo: false)
+                            if edit == nil {
+                                Button("Load Tracks") {
+                                    package = app.packageName
+                                    opening = true
+                                }
+                            }
+                            trackSections
+                        }
+                        .contentMargins(.top, 0, for: .scrollContent)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .onAppear { if app.packageName != package { message = nil } }
+                        .navigationBarBackButtonHidden(busy || edit != nil)
                     }
-                } else {
-                    content
+                } disconnect: {
+                    authorization.signOut()
+                    package = ""
+                    message = nil
+                }
+            } else if PlayAuthorization.configured {
+                SignInBanner(
+                    image: "PlayStoreLogo",
+                    title: "Google Play Console",
+                    message: "Sign in to view releases and manage staged rollouts.",
+                    error: authorization.error
+                ) {
+                    GoogleLoginButton(authorization: authorization)
+                    if authorization.loading { ProgressView() }
+                }
+            } else {
+                NavigationStack {
+                    manualAccess
+                        .navigationTitle("Google Play")
                 }
             }
-            .disabled(busy || authorization.loading)
-            .task { await authorization.restore() }
-            .navigationTitle("Google Play")
-            .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
-                Button("Open Edit") { Task { await load() } }
-            } message: {
-                Text(package)
-                Text("This replaces any uncommitted edit for this package under the same Google account.")
-            }
-            .alert(item: $change) { selected in
-                Alert(title: Text(selected.action),
-                      message: Text("\(package) · \(selected.track.track) · \(selected.track.releases?[selected.index].name ?? "")"),
-                      primaryButton: .destructive(Text("Commit Change")) { Task { await commit(selected) } },
-                      secondaryButton: .cancel())
-            }
+        }
+        .disabled(busy || authorization.loading)
+        .task { if !demo { await authorization.restore() } }
+        .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
+            Button("Open Edit") { Task { await load() } }
+        } message: {
+            Text(package)
+            Text("This replaces any uncommitted edit for this package under the same Google account.")
+        }
+        .alert(item: $change) { selected in
+            Alert(title: Text(selected.action),
+                  message: Text("\(package) · \(selected.track.track) · \(selected.track.releases?[selected.index].name ?? "")"),
+                  primaryButton: .destructive(Text("Commit Change")) { Task { await commit(selected) } },
+                  secondaryButton: .cancel())
         }
     }
 
-    private var content: some View {
+    private var manualAccess: some View {
         List {
             if edit == nil {
-                if PlayAuthorization.configured {
-                    if let user = authorization.user {
-                        Section {
-                            Text(user.profile?.email ?? "Google Play")
-                            Button("Disconnect", role: .destructive) {
-                                authorization.signOut()
-                                package = ""
-                                message = nil
-                            }
-                        }
-                        Section("Apps.Title") {
-                            ForEach(authorization.apps, id: \.packageName) { app in
-                                Button {
-                                    package = app.packageName
-                                    opening = true
-                                } label: {
-                                    VStack(alignment: .leading) {
-                                        Text(app.displayName ?? app.packageName)
-                                        Text(app.packageName).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                            if authorization.apps.isEmpty && !authorization.loading {
-                                Text("No accessible apps")
-                                Button("Shared.Retry") { Task { await authorization.reload() } }
-                            }
-                        }
-                    }
-                    if authorization.loading { ProgressView() }
-                    if let error = authorization.error { Text(error).foregroundStyle(.red) }
-                } else {
-                    Section {
-                        TextField("Package name", text: $package)
-                        SecureField("OAuth access token", text: $token)
-                        Button("Load Tracks") { opening = true }
-                            .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
-                    } footer: {
-                        Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
-                    }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Section {
+                    TextField("Package name", text: $package)
+                    SecureField("OAuth access token", text: $token)
+                    Button("Load Tracks") { opening = true }
+                        .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
+                } footer: {
+                    Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
                 }
-            } else {
-                Section(package) {
-                    Button("Close Edit") { Task { await close() } }
-                    if tracks.isEmpty && !busy { Text("No tracks available") }
-                }
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            if busy { ProgressView() }
-            if let message { Text(message) }
-            ForEach(tracks, id: \.track) { track in
-                Section(track.track) {
-                    let releases = track.releases ?? []
-                    if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
-                    ForEach(releases.indices, id: \.self) { index in
-                        ReleaseRow(release: releases[index]) { action in
-                            change = Change(track: track, index: index, action: action)
-                        }
+            trackSections
+        }
+    }
+
+    @ViewBuilder private var trackSections: some View {
+        if edit != nil {
+            Section(package) {
+                Button("Close Edit") { Task { await close() } }
+                if tracks.isEmpty && !busy { Text("No tracks available") }
+            }
+        }
+        if busy { ProgressView() }
+        if let message { Text(message) }
+        ForEach(tracks, id: \.track) { track in
+            Section(track.track) {
+                let releases = track.releases ?? []
+                if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
+                ForEach(releases.indices, id: \.self) { index in
+                    ReleaseRow(release: releases[index]) { action in
+                        change = Change(track: track, index: index, action: action)
                     }
                 }
             }
         }
-        .refreshable { if !busy && edit == nil { await authorization.reload() } }
     }
 
     private func load() async {
@@ -225,17 +223,18 @@ private struct ReleaseRow: View {
 }
 
 struct DemoPlayTracks: View {
-    let app: CiApp
+    let app: PlayApp
     @State private var halted = false
 
     var body: some View {
         List {
+            PlayAppHeader(app: app, demo: true)
             Section("production") {
                 ReleaseRow(release: .init(
                     name: "2.4.0 (124)", versionCodes: ["124"],
                     status: halted ? "halted" : "inProgress", userFraction: 0.35,
                     releaseNotes: [
-                        .init(language: "en-US", text: "New widgets and faster launch times for \(app.attributes.name)."),
+                        .init(language: "en-US", text: "New widgets and faster launch times for \(app.name)."),
                         .init(language: "ja-JP", text: "ウィジェットを追加し、起動時間を短縮しました。")
                     ], countryTargeting: nil, inAppUpdatePriority: nil
                 )) { _ in halted.toggle() }
@@ -248,7 +247,8 @@ struct DemoPlayTracks: View {
                 )) { _ in }
             }
         }
-        .navigationTitle(app.attributes.name)
-        .navigationSubtitle("Demo Mode")
+        .contentMargins(.top, 0, for: .scrollContent)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("")
     }
 }

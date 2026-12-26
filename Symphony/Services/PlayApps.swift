@@ -1,6 +1,8 @@
 import Foundation
 
-struct PlayApp: Decodable {
+struct PlayApp: Decodable, Identifiable, Hashable {
+    var id: String { packageName }
+    var name: String { displayName ?? packageName }
     let packageName: String
     let displayName: String?
 }

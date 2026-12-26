@@ -41,13 +41,8 @@ struct ContentView: View {
                             appleContent
                                 .id(authManager.selectedAccountID)
                         case .googlePlay:
-                            if authManager.isDemoMode {
-                                DemoProjects(service: service) { app in
-                                    DemoPlayTracks(app: app)
-                                }
-                            } else {
-                                PlayView()
-                            }
+                            PlayView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
                         case .actions:
                             if authManager.isDemoMode {
                                 DemoProjects(service: service) { app in
