@@ -5,6 +5,9 @@
 	};
 	objectVersion = 77;
 	objects = {
+		AC0000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google/GoogleSignIn-iOS"; requirement = {kind = upToNextMajorVersion; minimumVersion = 9.2.0; }; };
+		AC0000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = AC0000000000000000000001; productName = GoogleSignIn; };
+		AC0000000000000000000003 = {isa = PBXBuildFile; productRef = AC0000000000000000000002; };
 
 /* Begin PBXFileReference section */
 		E461B4AC2F60D02800A06448 /* Symphony.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Symphony.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -23,6 +26,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC0000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +69,7 @@
 			);
 			name = Symphony;
 			packageProductDependencies = (
+				AC0000000000000000000002,
 			);
 			productName = Symphony;
 			productReference = E461B4AC2F60D02800A06448 /* Symphony.app */;
@@ -101,6 +106,7 @@
 			);
 			mainGroup = E461B4A32F60D02800A06448;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (AC0000000000000000000001,);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E461B4AD2F60D02800A06448 /* Products */;
 			projectDirPath = "";
@@ -263,6 +269,9 @@
 				DEVELOPMENT_TEAM = YYM4Z6MU8F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = OAuth.plist;
+				GOOGLE_IOS_CLIENT_PREFIX = unconfigured;
+				GITHUB_CLIENT_ID = unconfigured;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -298,6 +307,9 @@
 				DEVELOPMENT_TEAM = YYM4Z6MU8F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = OAuth.plist;
+				GOOGLE_IOS_CLIENT_PREFIX = unconfigured;
+				GITHUB_CLIENT_ID = unconfigured;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
