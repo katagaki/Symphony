@@ -49,6 +49,8 @@ struct ActionsView: View {
             ZStack {
                 if demo || signedIn {
                     repositoryList
+                } else if !restored {
+                    ProgressView()
                 } else if let auth = GitHubAuthorization.configured {
                     if let authorizing {
                         GitHubCodeBanner(code: code) { authorizing.cancel() }

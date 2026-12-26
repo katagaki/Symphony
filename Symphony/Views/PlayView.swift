@@ -34,6 +34,7 @@ struct PlayView: View {
     let demo: Bool
     @AppStorage("playPackage") private var package = ""
     @State private var token = ""
+    @State private var restoring = true
     @State private var authorization = PlayAuthorization()
     @State private var edit: PlayEdit?
     @State private var tracks: [Tracks.Track] = []
@@ -92,6 +93,8 @@ struct PlayView: View {
                     package = ""
                     message = nil
                 }
+            } else if PlayAuthorization.configured && (restoring || authorization.loading) {
+                ProgressView()
             } else if PlayAuthorization.configured {
                 SignInBanner(
                     image: "PlayStoreLogo",
@@ -100,7 +103,6 @@ struct PlayView: View {
                     error: authorization.error
                 ) {
                     GoogleLoginButton(authorization: authorization)
-                    if authorization.loading { ProgressView() }
                 }
             } else {
                 NavigationStack {
@@ -110,7 +112,11 @@ struct PlayView: View {
             }
         }
         .disabled(busy || authorization.loading)
-        .task { if !demo { await authorization.restore() } }
+        .task {
+            guard !demo, restoring else { return }
+            await authorization.restore()
+            restoring = false
+        }
         .alert("Open a publishing edit?", isPresented: $opening) {
             Button("Open Edit") { Task { await load() } }
             Button("Open and Don’t Ask Again") {
