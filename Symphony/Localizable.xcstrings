@@ -2,6 +2,416 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%lld" : {},
+    "Releases" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリース"
+          }
+        }
+      }
+    },
+    "New Draft" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規下書き"
+          }
+        }
+      }
+    },
+    "Platform" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラットフォーム"
+          }
+        }
+      }
+    },
+    "Version" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン"
+          }
+        }
+      }
+    },
+    "Creates a draft with manual release. Nothing is submitted for review." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動リリースの下書きを作成します。審査には提出されません。"
+          }
+        }
+      }
+    },
+    "Release Notes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリースノート"
+          }
+        }
+      }
+    },
+    "No localizations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカライズがありません"
+          }
+        }
+      }
+    },
+    "Compare Commits" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミットを比較"
+          }
+        }
+      }
+    },
+    "Earlier Build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比較元のビルド"
+          }
+        }
+      }
+    },
+    "Base commit SHA" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比較元のコミットSHA"
+          }
+        }
+      }
+    },
+    "Build commit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドのコミット"
+          }
+        }
+      }
+    },
+    "No new commits" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいコミットはありません"
+          }
+        }
+      }
+    },
+    "Connect the matching GitHub repository in Actions to compare commits." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミットを比較するには、Actionsで対応するGitHubリポジトリに接続してください。"
+          }
+        }
+      }
+    },
+    "No workflows found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローがありません"
+          }
+        }
+      }
+    },
+    "Change Repository" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポジトリを変更"
+          }
+        }
+      }
+    },
+    "GitHub access token" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubアクセストークン"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続を解除"
+          }
+        }
+      }
+    },
+    "Grant Actions access to manage runs and Contents read access to compare builds. The token is saved in Keychain." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を管理するにはActionsの読み書き権限、ビルドを比較するにはContentsの読み取り権限が必要です。トークンはキーチェーンに保存されます。"
+          }
+        }
+      }
+    },
+    "Branch or tag" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランチまたはタグ"
+          }
+        }
+      }
+    },
+    "Inputs (optional JSON object)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力値（任意のJSONオブジェクト）"
+          }
+        }
+      }
+    },
+    "Run Workflow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローを実行"
+          }
+        }
+      }
+    },
+    "Manual runs require workflow_dispatch." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動実行にはworkflow_dispatchが必要です。"
+          }
+        }
+      }
+    },
+    "Recent Runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近の実行"
+          }
+        }
+      }
+    },
+    "Re-run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再実行"
+          }
+        }
+      }
+    },
+    "Cancel Run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行をキャンセル"
+          }
+        }
+      }
+    },
+    "Confirm workflow action" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローの操作を確認"
+          }
+        }
+      }
+    },
+    "Package name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パッケージ名"
+          }
+        }
+      }
+    },
+    "OAuth access token" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuthアクセストークン"
+          }
+        }
+      }
+    },
+    "Load Tracks" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックを読み込む"
+          }
+        }
+      }
+    },
+    "Use a Google OAuth access token with the androidpublisher scope. The token stays in memory only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "androidpublisherスコープのGoogle OAuthアクセストークンを使用してください。トークンはメモリ内にのみ保持されます。"
+          }
+        }
+      }
+    },
+    "Close Edit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集を終了"
+          }
+        }
+      }
+    },
+    "No tracks available" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックがありません"
+          }
+        }
+      }
+    },
+    "No releases" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリースがありません"
+          }
+        }
+      }
+    },
+    "Open a publishing edit?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開設定の編集を開始しますか？"
+          }
+        }
+      }
+    },
+    "Open Edit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集を開始"
+          }
+        }
+      }
+    },
+    "This replaces any uncommitted edit for this package under the same Google account." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じGoogleアカウントでこのパッケージに対して行った未確定の編集は破棄されます。"
+          }
+        }
+      }
+    },
+    "Commit Change" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を確定"
+          }
+        }
+      }
+    },
+    "Halt Rollout" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階的な公開を停止"
+          }
+        }
+      }
+    },
+    "Resume Rollout" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階的な公開を再開"
+          }
+        }
+      }
+    },
+    "Change committed. Reload tracks to check the release." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を確定しました。トラックを再読み込みしてリリースを確認してください。"
+          }
+        }
+      }
+    },
     "Accounts.Add" : {
       "localizations" : {
         "de" : {
