@@ -26,7 +26,8 @@ struct ReleasesView: View {
                 if let error { Text(error).foregroundStyle(.red) }
                 ForEach($versions) { $version in
                     NavigationLink {
-                        VersionNotes(app: app, version: $version, builds: builds, buildError: buildError, demoNotes: $demoNotes)
+                        VersionNotes(app: app, version: $version, builds: builds, buildError: buildError,
+                                     demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(version))
                     } label: {
                         VStack(alignment: .leading) {
                             Text("\(platformName(version.attributes.platform))  \(version.attributes.versionString)")
@@ -42,6 +43,13 @@ struct ReleasesView: View {
         .refreshable { await load() }
         .sheet(isPresented: $creating) {
             DraftForm(app: app) { versions.insert($0, at: 0) }
+        }
+    }
+
+    private func hasPreviousRelease(_ version: StoreVersion) -> Bool {
+        versions.contains { other in
+            other.id != version.id && other.attributes.platform == version.attributes.platform &&
+            ["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION"].contains(other.attributes.appVersionState ?? "")
         }
     }
 
@@ -147,89 +155,80 @@ private struct VersionNotes: View {
     let buildError: String?
     @State private var saving = false
     @Binding var demoNotes: [String: [StoreNotes]]
+    let hasPreviousRelease: Bool
     @State private var notes: [StoreNotes] = []
+    @State private var editor: StoreNotes?
+    @State private var adding = false
     @State private var error: String?
     @State private var loading = true
+
+    private var availableLocales: [String] {
+        LocalizationEditor.locales.filter { code in !notes.contains { $0.attributes.locale == code } }
+    }
 
     var body: some View {
         List {
             if let buildError { Text(buildError).foregroundStyle(.red) }
             ReleaseSettings(app: app, version: $version, builds: builds, saving: $saving)
-            Section("Release Notes") {
+            Section("Release Notes and Metadata") {
                 if loading { ProgressView() }
-                else if let error { Text(error).foregroundStyle(.red) }
-                else if notes.isEmpty { Text("No localizations") }
-                ForEach(notes.indices, id: \.self) { index in
-                    let note = notes[index]
-                    NavigationLink {
-                        NotesEditor(note: note) {
-                            notes[index] = $0
-                            if auth.isDemoMode { demoNotes[version.id] = notes }
+                else if let error {
+                    Text(error).foregroundStyle(.red)
+                    Button("Shared.Retry") { Task { await load() } }
+                } else {
+                    ForEach(notes) { note in
+                        Button { editor = note } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(LocalizationEditor.language(note.attributes.locale)).font(.headline)
+                                    Text(note.attributes.whatsNew ?? note.attributes.description ?? "—")
+                                        .lineLimit(3).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: version.editable ? "pencil" : "doc.text").foregroundStyle(.secondary)
+                            }
                         }
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(note.attributes.locale).font(.headline)
-                            Text(note.attributes.whatsNew ?? "—").lineLimit(3).foregroundStyle(.secondary)
-                        }
+                        .tint(.primary)
                     }
-                    .disabled(!version.editable)
+                    if version.editable && !availableLocales.isEmpty {
+                        Button("Add Language", systemImage: "plus") { adding = true }
+                    } else if notes.isEmpty { Text("No localizations") }
                 }
             }
         }
         .disabled(saving)
         .navigationBarBackButtonHidden(saving)
         .navigationTitle(version.attributes.versionString)
-        .task {
-            guard loading else { return }
-            defer { loading = false }
-            if auth.isDemoMode {
-                notes = demoNotes[version.id] ?? ["en-US", "ja"].map { .init(id: $0, attributes: .init(locale: $0, whatsNew: nil)) }
-            } else {
-                do { notes = try await auth.api?.notes(versionID: version.id) ?? [] }
-                catch { self.error = error.localizedDescription }
-            }
+        .task { if loading { await load() } }
+        .sheet(item: $editor) { note in
+            localizationForm(note)
+        }
+        .sheet(isPresented: $adding) { localizationForm(nil) }
+    }
+
+    private func localizationForm(_ note: StoreNotes?) -> some View {
+        LocalizationEditor(version: version, original: note, available: availableLocales,
+                           hasPreviousRelease: hasPreviousRelease || auth.isDemoMode) { updated in
+            if let index = notes.firstIndex(where: { $0.id == updated.id }) { notes[index] = updated }
+            else { notes.append(updated) }
+            if auth.isDemoMode { demoNotes[version.id] = notes }
         }
     }
-}
 
-private struct NotesEditor: View {
-    @Environment(AuthenticationManager.self) private var auth
-    @Environment(\.dismiss) private var dismiss
-    let note: StoreNotes
-    let saved: (StoreNotes) -> Void
-    @State private var text = ""
-    @State private var saving = false
-    @State private var error: String?
-
-    var body: some View {
-        Form {
-            Section("Release Notes") {
-                TextEditor(text: $text).frame(minHeight: 240)
-                Text("\(text.count) / 4000").foregroundStyle(.secondary)
-            }
-            if let error { Text(error).foregroundStyle(.red) }
-            if saving { ProgressView() }
+    private func load() async {
+        loading = true
+        error = nil
+        defer { loading = false }
+        if auth.isDemoMode {
+            notes = demoNotes[version.id] ?? [
+                .init(id: "ja", attributes: .init(locale: "ja", whatsNew: "検索結果の表示を高速化しました。",
+                    description: app.attributes.name, keywords: "検索,お気に入り")),
+                .init(id: "en-US", attributes: .init(locale: "en-US", whatsNew: "Search results load faster.",
+                    description: app.attributes.name, keywords: "search,favorites"))
+            ]
+        } else {
+            do { notes = try await auth.api?.notes(versionID: version.id) ?? [] }
+            catch { self.error = error.localizedDescription }
         }
-        .navigationTitle(note.attributes.locale)
-        .onAppear { text = note.attributes.whatsNew ?? "" }
-        .toolbar {
-            Button(role: .confirm) {
-                saving = true
-                Task {
-                    defer { saving = false }
-                    do {
-                        if auth.isDemoMode {
-                            saved(.init(id: note.id, attributes: .init(locale: note.attributes.locale, whatsNew: text)))
-                        } else if let api = auth.api {
-                            saved(try await api.updateNotes(id: note.id, text: text))
-                        }
-                        dismiss()
-                    } catch { self.error = error.localizedDescription }
-                }
-            }
-            .disabled(text.count > 4000 || text == (note.attributes.whatsNew ?? ""))
-        }
-        .disabled(saving)
-        .navigationBarBackButtonHidden(saving)
     }
 }

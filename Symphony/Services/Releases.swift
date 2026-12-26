@@ -24,8 +24,27 @@ nonisolated struct StoreNotes: Decodable, Identifiable, Sendable {
     let attributes: Attributes
 
     struct Attributes: Decodable, Sendable {
-        let locale: String
-        let whatsNew: String?
+        var locale: String
+        var whatsNew: String?
+        var promotionalText: String?
+        var description: String?
+        var keywords: String?
+        var supportUrl: String?
+        var marketingUrl: String?
+
+        var fields: [String: String] {
+            ["whatsNew": whatsNew ?? "", "promotionalText": promotionalText ?? "",
+             "description": description ?? "", "keywords": keywords ?? "",
+             "supportUrl": supportUrl ?? "", "marketingUrl": marketingUrl ?? ""]
+        }
+
+        func changes(from original: Self?) -> [String: String?] {
+            let previous = original?.fields ?? [:]
+            var result = fields.filter { $0.value != (previous[$0.key] ?? "") }
+                .mapValues { $0.isEmpty ? nil : $0 }
+            if original == nil { result["locale"] = locale }
+            return result
+        }
     }
 }
 
@@ -61,12 +80,26 @@ extension AppStoreConnectAPI {
         try await getAllPages(path: "/v1/appStoreVersions/\(versionID)/appStoreVersionLocalizations", queryItems: [])
     }
 
-    func updateNotes(id: String, text: String) async throws -> StoreNotes {
-        let request = StoreWrite(data: .init(type: "appStoreVersionLocalizations", id: id,
-                                            attributes: ["whatsNew": text]))
-        let result: APIResponse<StoreNotes> = try await client.patch(
-            path: "/v1/appStoreVersionLocalizations/\(id)", body: request)
+    func saveLocalization(versionID: String, original: StoreNotes?, attributes: StoreNotes.Attributes) async throws -> StoreNotes {
+        let body = LocalizationWrite(data: .init(id: original?.id, attributes: attributes.changes(from: original?.attributes),
+            relationships: original == nil ? ["appStoreVersion": .init(data: .init(type: "appStoreVersions", id: versionID))] : nil))
+        let result: APIResponse<StoreNotes>
+        if let original {
+            result = try await client.patch(path: "/v1/appStoreVersionLocalizations/\(original.id)", body: body)
+        } else {
+            result = try await client.post(path: "/v1/appStoreVersionLocalizations", body: body)
+        }
         return result.data
+    }
+}
+
+nonisolated private struct LocalizationWrite: Encodable, Sendable {
+    let data: Resource
+    struct Resource: Encodable {
+        let type = "appStoreVersionLocalizations"
+        let id: String?
+        let attributes: [String: String?]
+        let relationships: [String: APIRelationship]?
     }
 }
 
