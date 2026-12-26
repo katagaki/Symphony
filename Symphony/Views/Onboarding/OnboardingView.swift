@@ -2,44 +2,42 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AuthenticationManager.self) private var authManager
+    @State private var showingSetup = false
+
+    var body: some View {
+        SignInBanner(
+            image: "AppStoreConnectLogo",
+            title: "App Store Connect",
+            message: "Connect your account to manage Xcode Cloud builds and App Store releases."
+        ) {
+            Button("Set Up") {
+                authManager.validationError = nil
+                showingSetup = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(.blue)
+        }
+        .sheet(isPresented: $showingSetup) {
+            AppStoreSetupSheet()
+        }
+    }
+}
+
+private struct AppStoreSetupSheet: View {
+    @Environment(AuthenticationManager.self) private var authManager
+    @Environment(\.dismiss) private var dismiss
     @State private var draft = APIKeyDraft()
-    @State private var gearRotation: Double = 0
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(spacing: 12) {
-                        ZStack {
-                            Image("ConductorGear")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                                .rotationEffect(.degrees(gearRotation))
-                                .onAppear {
-                                    withAnimation(
-                                        .linear(duration: 30)
-                                        .repeatForever(autoreverses: false)
-                                    ) {
-                                        gearRotation = 360
-                                    }
-                                }
-                            Image("ConductorApp")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                        }
-                        Text("Onboarding.Description")
-                            .font(.subheadline)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init())
+                    Text("Onboarding.Description")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
+                .listRowBackground(Color.clear)
                 .listSectionSpacing(.zero)
 
                 APIKeyFields(draft: $draft)
@@ -91,8 +89,16 @@ struct OnboardingView: View {
                     Text("Onboarding.DemoModeFooter")
                 }
             }
-            .navigationTitle("Onboarding.Title")
+            .disabled(authManager.isValidating)
+            .navigationTitle("App Store Connect")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
+                        .disabled(authManager.isValidating)
+                }
+            }
             .toolbarTitleDisplayMode(.inline)
         }
+        .interactiveDismissDisabled(authManager.isValidating)
     }
 }
