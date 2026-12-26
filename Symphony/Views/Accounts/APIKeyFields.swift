@@ -1,21 +1,31 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct APIKeyDraft {
+    var issuerID = ""
+    var keyID = ""
+    var privateKey = ""
+
+    var isComplete: Bool {
+        !issuerID.trimmingCharacters(in: .whitespaces).isEmpty
+            && !keyID.trimmingCharacters(in: .whitespaces).isEmpty
+            && !privateKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
 /// The form sections for an App Store Connect API key, shared by onboarding and Add Account.
 struct APIKeyFields: View {
-    @Binding var issuerID: String
-    @Binding var keyID: String
-    @Binding var privateKey: String
+    @Binding var draft: APIKeyDraft
     @State private var showFilePicker = false
     @State private var importError: String?
 
     var body: some View {
         Section {
-            TextField("Onboarding.IssuerID", text: $issuerID)
+            TextField("Onboarding.IssuerID", text: $draft.issuerID)
                 .textContentType(.none)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-            TextField("Onboarding.KeyID", text: $keyID)
+            TextField("Onboarding.KeyID", text: $draft.keyID)
                 .textContentType(.none)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -26,7 +36,7 @@ struct APIKeyFields: View {
         }
 
         Section {
-            TextEditor(text: $privateKey)
+            TextEditor(text: $draft.privateKey)
                 .font(.system(.caption, design: .monospaced))
                 .frame(minHeight: 120)
                 .autocorrectionDisabled()
@@ -65,7 +75,7 @@ struct APIKeyFields: View {
                 throw CocoaError(.fileReadNoPermission)
             }
             defer { url.stopAccessingSecurityScopedResource() }
-            privateKey = try String(contentsOf: url, encoding: .utf8)
+            draft.privateKey = try String(contentsOf: url, encoding: .utf8)
             importError = nil
         } catch {
             importError = error.localizedDescription

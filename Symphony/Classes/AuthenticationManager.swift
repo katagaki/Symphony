@@ -7,11 +7,6 @@ final class AuthenticationManager {
     var isValidating: Bool = false
     var validationError: String?
 
-    // Onboarding form fields, used when adding the first account.
-    var issuerID: String = ""
-    var keyID: String = ""
-    var privateKeyText: String = ""
-
     private(set) var accounts: [Account] = []
     private(set) var selectedAccountID: UUID?
     private(set) var api: AppStoreConnectAPI?
@@ -37,27 +32,6 @@ final class AuthenticationManager {
             return match
         }
         return accounts.first
-    }
-
-    var canConnect: Bool {
-        !issuerID.trimmingCharacters(in: .whitespaces).isEmpty
-            && !keyID.trimmingCharacters(in: .whitespaces).isEmpty
-            && !privateKeyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// Adds the first account from the onboarding form, named "Default".
-    func saveCredentials() async {
-        let didAdd = await addAccount(
-            name: String(localized: "Accounts.DefaultName"),
-            issuerID: issuerID,
-            keyID: keyID,
-            privateKey: privateKeyText
-        )
-        if didAdd {
-            issuerID = ""
-            keyID = ""
-            privateKeyText = ""
-        }
     }
 
     @discardableResult
@@ -163,9 +137,6 @@ final class AuthenticationManager {
         selectedAccountID = nil
         api = nil
         isDemoMode = false
-        issuerID = ""
-        keyID = ""
-        privateKeyText = ""
         validationError = nil
     }
 

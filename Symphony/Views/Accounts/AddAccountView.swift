@@ -5,17 +5,8 @@ struct AddAccountView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
-    @State private var issuerID = ""
-    @State private var keyID = ""
-    @State private var privateKeyText = ""
-    @State private var isValidating = false
+    @State private var draft = APIKeyDraft()
     @State private var validationError: String?
-
-    private var canConnect: Bool {
-        !issuerID.trimmingCharacters(in: .whitespaces).isEmpty
-            && !keyID.trimmingCharacters(in: .whitespaces).isEmpty
-            && !privateKeyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 
     var body: some View {
         NavigationStack {
@@ -29,7 +20,7 @@ struct AddAccountView: View {
                     Text("Accounts.NameFooter")
                 }
 
-                APIKeyFields(issuerID: $issuerID, keyID: $keyID, privateKey: $privateKeyText)
+                APIKeyFields(draft: $draft)
 
                 if let validationError {
                     Section {
@@ -47,13 +38,13 @@ struct AddAccountView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isValidating {
+                    if authManager.isValidating {
                         ProgressView()
                     } else {
                         Button(role: .confirm) {
                             Task { await add() }
                         }
-                        .disabled(!canConnect)
+                        .disabled(!draft.isComplete)
                     }
                 }
             }
@@ -61,15 +52,13 @@ struct AddAccountView: View {
     }
 
     private func add() async {
-        isValidating = true
         validationError = nil
         let didAdd = await authManager.addAccount(
             name: name,
-            issuerID: issuerID,
-            keyID: keyID,
-            privateKey: privateKeyText
+            issuerID: draft.issuerID,
+            keyID: draft.keyID,
+            privateKey: draft.privateKey
         )
-        isValidating = false
         if didAdd {
             dismiss()
         } else {

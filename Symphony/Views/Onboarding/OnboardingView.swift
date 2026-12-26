@@ -2,11 +2,10 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AuthenticationManager.self) private var authManager
+    @State private var draft = APIKeyDraft()
     @State private var gearRotation: Double = 0
 
     var body: some View {
-        @Bindable var auth = authManager
-
         NavigationStack {
             Form {
                 Section {
@@ -43,7 +42,7 @@ struct OnboardingView: View {
                 }
                 .listSectionSpacing(.zero)
 
-                APIKeyFields(issuerID: $auth.issuerID, keyID: $auth.keyID, privateKey: $auth.privateKeyText)
+                APIKeyFields(draft: $draft)
 
                 if let error = authManager.validationError {
                     Section {
@@ -55,7 +54,12 @@ struct OnboardingView: View {
                 Section {
                     Button {
                         Task {
-                            await authManager.saveCredentials()
+                            await authManager.addAccount(
+                                name: "",
+                                issuerID: draft.issuerID,
+                                keyID: draft.keyID,
+                                privateKey: draft.privateKey
+                            )
                         }
                     } label: {
                         HStack {
@@ -70,7 +74,7 @@ struct OnboardingView: View {
                             Spacer()
                         }
                     }
-                    .disabled(!authManager.canConnect || authManager.isValidating)
+                    .disabled(!draft.isComplete || authManager.isValidating)
                 }
 
                 Section {
