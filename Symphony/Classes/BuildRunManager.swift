@@ -183,8 +183,7 @@ final class BuildRunManager {
                 buildRun = try await fetchedRun
                 actions = try await fetchedActions
             } catch {
-                isRefreshing = false
-                break
+                // Try again on the next pass.
             }
             isRefreshing = false
         }
