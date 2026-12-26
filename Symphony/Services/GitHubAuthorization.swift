@@ -28,16 +28,32 @@ struct GitHubAuthorization {
         try await post("device/code", ["scope": "repo"])
     }
 
-    func authorize(_ code: Code) async throws -> String {
+    func authorize(_ code: Code, isActive: () -> Bool = { true }) async throws -> String {
         let deadline = ContinuousClock.now + .seconds(code.expires_in)
         var interval = max(1, code.interval)
+        var interruptions = 0
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .seconds(interval))
+            while !isActive() && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .seconds(1))
+            }
             guard ContinuousClock.now < deadline else { break }
-            let result: Response = try await post("oauth/access_token", [
-                "device_code": code.device_code,
-                "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
-            ])
+            let result: Response
+            do {
+                result = try await post("oauth/access_token", [
+                    "device_code": code.device_code,
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+                ])
+                interruptions = 0
+            } catch let error as URLError where !Task.isCancelled && interruptions < 3 {
+                switch error.code {
+                case .networkConnectionLost, .timedOut, .notConnectedToInternet, .cannotConnectToHost,
+                     .cannotFindHost, .dnsLookupFailed, .resourceUnavailable, .cancelled:
+                    interruptions += 1
+                    continue
+                default: throw error
+                }
+            }
             if let token = result.access_token, !token.isEmpty { return token }
             switch result.error {
             case "authorization_pending": continue
@@ -79,7 +95,9 @@ struct GitHubAuthorization {
            error.error != nil, error.error != "authorization_pending", error.error != "slow_down" {
             throw failure(error)
         }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if (500...599).contains(http.statusCode) { throw URLError(.resourceUnavailable) }
+        guard http.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(T.self, from: data)
     }
 }

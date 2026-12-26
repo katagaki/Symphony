@@ -55,6 +55,10 @@ struct ProviderClient {
         }
     }
 
+    static func isUnauthorized(_ error: Error) -> Bool {
+        (error as? HTTPFailure)?.status == 401
+    }
+
     static func message(for error: Error, fallback: String.LocalizationValue) -> String? {
         if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
         if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure {

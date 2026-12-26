@@ -200,7 +200,7 @@ struct ActionsView: View {
             do {
                 let challenge = try await auth.begin()
                 code = challenge
-                let credential = try await auth.authorize(challenge)
+                let credential = try await auth.authorize(challenge) { UIApplication.shared.applicationState == .active }
                 try Task.checkCancellation()
                 try KeychainService.save(credential, for: .githubToken)
                 token = credential
@@ -236,7 +236,13 @@ struct ActionsView: View {
                 page += 1
             }
             repositories = Array(Set(all.map(\.full_name))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load repositories.") }
+        } catch {
+            if ProviderClient.isUnauthorized(error) {
+                path = NavigationPath()
+                disconnect()
+            }
+            self.error = ProviderClient.message(for: error, fallback: "Could not load repositories.")
+        }
     }
 
     private func connect() async {
