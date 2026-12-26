@@ -375,7 +375,9 @@ final class AppIconCache {
             string: "https://itunes.apple.com/lookup?bundleId=\(bundleId)"
         ) else { return nil }
 
-        let (data, _) = try await imageSession.data(from: lookupURL)
+        // The session prefers cached responses of any age, which would hide a newly released app.
+        let request = URLRequest(url: lookupURL, cachePolicy: .reloadIgnoringLocalCacheData)
+        let (data, _) = try await imageSession.data(for: request)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let results = json?["results"] as? [[String: Any]]
         if let artworkString = results?.first?["artworkUrl512"] as? String {
