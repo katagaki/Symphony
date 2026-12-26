@@ -161,7 +161,10 @@ struct WorkflowsView: View {
                 }
                 manager = m
                 await m.loadWorkflows()
-                m.startAutoRefresh()
+            }
+            // The view keeps its manager when a build is pushed, so refreshing resumes on return.
+            if !Task.isCancelled {
+                manager?.startAutoRefresh()
             }
         }
         .onDisappear {
