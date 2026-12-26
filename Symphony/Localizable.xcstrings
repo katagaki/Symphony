@@ -2,6 +2,116 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%lld" : {},
+    "Sign-in failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインに失敗しました"
+          }
+        }
+      }
+    },
+    "Allow both Google Play permissions to continue." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続けるには、Google Playの両方の権限を許可してください。"
+          }
+        }
+      }
+    },
+    "No accessible apps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセスできるアプリがありません"
+          }
+        }
+      }
+    },
+    "Google sign-in is not configured in this build. Use an androidpublisher access token." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドではGoogleログインが設定されていません。androidpublisherのアクセストークンを使用してください。"
+          }
+        }
+      }
+    },
+    "Copy Code and Open GitHub" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードをコピーしてGitHubを開く"
+          }
+        }
+      }
+    },
+    "Enter this code on GitHub, then return to Conductor." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubでこのコードを入力し、Conductorに戻ってください。"
+          }
+        }
+      }
+    },
+    "Repositories" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポジトリ"
+          }
+        }
+      }
+    },
+    "Filter repositories" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポジトリを絞り込む"
+          }
+        }
+      }
+    },
+    "Sign in with GitHub" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubでサインイン"
+          }
+        }
+      }
+    },
+    "GitHub will request full access to public and private repositories for workflows and commit comparisons." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローの管理とコミットの比較のため、GitHubは公開および非公開リポジトリへのフルアクセスを要求します。"
+          }
+        }
+      }
+    },
+    "GitHub sign-in is not configured in this build. You can use a personal access token." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドではGitHubサインインが設定されていません。個人用アクセストークンを使用できます。"
+          }
+        }
+      }
+    },
     "Request accepted" : {
       "localizations" : {
         "ja" : {
@@ -192,16 +302,6 @@
         }
       }
     },
-    "Grant Actions access to manage runs and Contents read access to compare builds. The token is saved in Keychain." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "実行を管理するにはActionsの読み書き権限、ビルドを比較するにはContentsの読み取り権限が必要です。トークンはキーチェーンに保存されます。"
-          }
-        }
-      }
-    },
     "Branch or tag" : {
       "localizations" : {
         "ja" : {
@@ -308,16 +408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "トラックを読み込む"
-          }
-        }
-      }
-    },
-    "Use a Google OAuth access token with the androidpublisher scope. The token stays in memory only." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "androidpublisherスコープのGoogle OAuthアクセストークンを使用してください。トークンはメモリ内にのみ保持されます。"
           }
         }
       }
