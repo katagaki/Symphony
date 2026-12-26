@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct AddAccountView: View {
     @Environment(AuthenticationManager.self) private var authManager
@@ -9,7 +8,6 @@ struct AddAccountView: View {
     @State private var issuerID = ""
     @State private var keyID = ""
     @State private var privateKeyText = ""
-    @State private var showFilePicker = false
     @State private var isValidating = false
     @State private var validationError: String?
 
@@ -31,38 +29,7 @@ struct AddAccountView: View {
                     Text("Accounts.NameFooter")
                 }
 
-                Section {
-                    TextField("Onboarding.IssuerID", text: $issuerID)
-                        .textContentType(.none)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    TextField("Onboarding.KeyID", text: $keyID)
-                        .textContentType(.none)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                } header: {
-                    Text("Onboarding.APIKeyInfo")
-                } footer: {
-                    Text("Onboarding.APIKeyInfoFooter")
-                }
-
-                Section {
-                    TextEditor(text: $privateKeyText)
-                        .font(.system(.caption, design: .monospaced))
-                        .frame(minHeight: 120)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-
-                    Button {
-                        showFilePicker = true
-                    } label: {
-                        Label("Onboarding.ImportFromFile", systemImage: "doc.fill")
-                    }
-                } header: {
-                    Text("Onboarding.PrivateKey")
-                } footer: {
-                    Text("Onboarding.PrivateKeyFooter")
-                }
+                APIKeyFields(issuerID: $issuerID, keyID: $keyID, privateKey: $privateKeyText)
 
                 if let validationError {
                     Section {
@@ -87,23 +54,6 @@ struct AddAccountView: View {
                             Task { await add() }
                         }
                         .disabled(!canConnect)
-                    }
-                }
-            }
-            .fileImporter(
-                isPresented: $showFilePicker,
-                allowedContentTypes: [
-                    UTType(filenameExtension: "p8") ?? .plainText,
-                    .plainText
-                ],
-                allowsMultipleSelection: false
-            ) { result in
-                if case .success(let urls) = result, let url = urls.first {
-                    if url.startAccessingSecurityScopedResource() {
-                        defer { url.stopAccessingSecurityScopedResource() }
-                        if let contents = try? String(contentsOf: url, encoding: .utf8) {
-                            privateKeyText = contents
-                        }
                     }
                 }
             }
