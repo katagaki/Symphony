@@ -13,21 +13,11 @@ nonisolated struct AppBuild: Codable, Identifiable, Sendable {
     }
 
     nonisolated struct Attributes: Codable, Sendable {
-        let uploadedDate: String?
-        let processingState: String?
         let iconAssetToken: ImageAsset?
     }
 
     nonisolated struct Relationships: Codable, Sendable {
-        let preReleaseVersion: RelationshipData?
-    }
-
-    nonisolated struct RelationshipData: Codable, Sendable {
-        let data: ResourceIdentifier?
-    }
-
-    nonisolated struct ResourceIdentifier: Codable, Sendable {
-        let id: String
+        let preReleaseVersion: APIRelationship?
     }
 
     nonisolated enum Platform: String, Codable, Sendable {
@@ -51,8 +41,6 @@ nonisolated struct PreReleaseVersion: Codable, Identifiable, Sendable {
 
 nonisolated struct ImageAsset: Codable, Sendable {
     let templateUrl: String
-    let width: Int?
-    let height: Int?
 
     /// Fills in the `{w}x{h}bb.{f}` placeholders of the template URL.
     func url(size: Int, format: String = "png") -> URL? {

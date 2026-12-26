@@ -35,7 +35,6 @@ nonisolated struct ScmRepository: Codable, Identifiable, Sendable, Hashable {
     nonisolated struct Attributes: Codable, Sendable, Hashable {
         let ownerName: String?
         let repositoryName: String?
-        let httpCloneUrl: String?
     }
 
     var displayName: String {

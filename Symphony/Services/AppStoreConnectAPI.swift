@@ -7,7 +7,7 @@ actor AppStoreConnectAPI {
     private var cachedMacOsVersionsByXcodeID: [String: [CiMacOsVersion]] = [:]
 
     private static let workflowFields = "name,description,lastModifiedDate,isEnabled,isLockedForEditing,clean,containerFilePath,repository"
-    private static let buildRunFields = "number,createdDate,startedDate,finishedDate,sourceCommit,executionProgress,completionStatus,isPullRequestBuild,workflow,sourceBranchOrTag"
+    private static let buildRunFields = "number,createdDate,startedDate,finishedDate,sourceCommit,executionProgress,completionStatus,sourceBranchOrTag"
 
     init(client: APIClient) {
         self.client = client
@@ -39,7 +39,7 @@ actor AppStoreConnectAPI {
     func getCiProduct(forAppID appID: String) async throws -> CiProduct {
         let response: APIResponse<CiProduct> = try await client.get(
             path: "/v1/apps/\(appID)/ciProduct",
-            queryItems: [URLQueryItem(name: "fields[ciProducts]", value: "name,createdDate,productType")]
+            queryItems: [URLQueryItem(name: "fields[ciProducts]", value: "app")]
         )
         productIDByAppID[appID] = response.data.id
         return response.data
@@ -62,7 +62,7 @@ actor AppStoreConnectAPI {
             queryItems: [
                 URLQueryItem(name: "filter[productType]", value: "APP"),
                 URLQueryItem(name: "include", value: "app"),
-                URLQueryItem(name: "fields[ciProducts]", value: "name,productType,app"),
+                URLQueryItem(name: "fields[ciProducts]", value: "app"),
                 URLQueryItem(name: "fields[apps]", value: "bundleId"),
                 URLQueryItem(name: "limit", value: "200")
             ]
@@ -122,7 +122,7 @@ actor AppStoreConnectAPI {
                 URLQueryItem(name: "include", value: "xcodeVersion,macOsVersion,repository"),
                 URLQueryItem(name: "fields[ciXcodeVersions]", value: "version,name"),
                 URLQueryItem(name: "fields[ciMacOsVersions]", value: "version,name"),
-                URLQueryItem(name: "fields[scmRepositories]", value: "ownerName,repositoryName,httpCloneUrl")
+                URLQueryItem(name: "fields[scmRepositories]", value: "ownerName,repositoryName")
             ]
         )
         var xcodeVersion: CiXcodeVersion?
@@ -208,7 +208,7 @@ actor AppStoreConnectAPI {
         let response: APIListResponse<ScmRepository> = try await client.get(
             path: "/v1/ciProducts/\(productID)/primaryRepositories",
             queryItems: [
-                URLQueryItem(name: "fields[scmRepositories]", value: "ownerName,repositoryName,httpCloneUrl"),
+                URLQueryItem(name: "fields[scmRepositories]", value: "ownerName,repositoryName"),
                 URLQueryItem(name: "limit", value: "50")
             ]
         )
@@ -313,7 +313,7 @@ actor AppStoreConnectAPI {
 
     private static let buildQueryItems = [
         URLQueryItem(name: "fields[builds]",
-                     value: "uploadedDate,processingState,iconAssetToken,preReleaseVersion"),
+                     value: "iconAssetToken,preReleaseVersion"),
         URLQueryItem(name: "include", value: "preReleaseVersion"),
         URLQueryItem(name: "fields[preReleaseVersions]", value: "platform")
     ]
@@ -380,7 +380,7 @@ actor AppStoreConnectAPI {
         let response: APIListResponse<CiIssue> = try await client.get(
             path: "/v1/ciBuildActions/\(actionID)/issues",
             queryItems: [
-                URLQueryItem(name: "fields[ciIssues]", value: "issueType,message,fileSource,category"),
+                URLQueryItem(name: "fields[ciIssues]", value: "issueType,message,fileSource"),
                 URLQueryItem(name: "limit", value: "200")
             ]
         )
@@ -393,7 +393,7 @@ actor AppStoreConnectAPI {
         let response: APIListResponse<CiArtifact> = try await client.get(
             path: "/v1/ciBuildActions/\(actionID)/artifacts",
             queryItems: [
-                URLQueryItem(name: "fields[ciArtifacts]", value: "fileName,fileSize,downloadUrl"),
+                URLQueryItem(name: "fields[ciArtifacts]", value: "fileName,downloadUrl"),
                 URLQueryItem(name: "limit", value: "200")
             ]
         )
@@ -422,7 +422,7 @@ actor AppStoreConnectAPI {
         try await getAllPages(
             path: "/v1/scmRepositories/\(repoID)/pullRequests",
             queryItems: [
-                URLQueryItem(name: "fields[scmPullRequests]", value: "title,number,webUrl,sourceBranchName,destinationBranchName,isClosed,isCrossRepository"),
+                URLQueryItem(name: "fields[scmPullRequests]", value: "title,number,sourceBranchName,isClosed"),
                 URLQueryItem(name: "limit", value: "200")
             ]
         )
@@ -440,13 +440,9 @@ nonisolated struct StartBuildRunRequest: Encodable, Sendable {
     }
 
     nonisolated struct Relationships: Encodable, Sendable {
-        let workflow: Relationship
-        let sourceBranchOrTag: Relationship?
-        let pullRequest: Relationship?
-    }
-
-    nonisolated struct Relationship: Encodable, Sendable {
-        let data: APIResourceIdentifier
+        let workflow: APIRelationship
+        let sourceBranchOrTag: APIRelationship?
+        let pullRequest: APIRelationship?
     }
 }
 
@@ -522,12 +518,8 @@ nonisolated struct CiWorkflowUpdateRequest: Encodable, Sendable {
     }
 
     nonisolated struct Relationships: Encodable, Sendable {
-        var xcodeVersion: Relationship?
-        var macOsVersion: Relationship?
-
-        nonisolated struct Relationship: Encodable, Sendable {
-            let data: APIResourceIdentifier
-        }
+        var xcodeVersion: APIRelationship?
+        var macOsVersion: APIRelationship?
     }
 }
 
@@ -563,14 +555,10 @@ nonisolated struct CiWorkflowCreateRequest: Encodable, Sendable {
     }
 
     nonisolated struct Relationships: Encodable, Sendable {
-        let xcodeVersion: Relationship
-        let macOsVersion: Relationship
-        let product: Relationship
-        let repository: Relationship
-
-        nonisolated struct Relationship: Encodable, Sendable {
-            let data: APIResourceIdentifier
-        }
+        let xcodeVersion: APIRelationship
+        let macOsVersion: APIRelationship
+        let product: APIRelationship
+        let repository: APIRelationship
     }
 }
 

@@ -18,57 +18,12 @@ nonisolated struct CiWorkflow: Codable, Identifiable, Sendable, Hashable {
         var tagStartCondition: CiTagStartCondition?
         var pullRequestStartCondition: CiPullRequestStartCondition?
         var scheduledStartCondition: CiScheduledStartCondition?
-
-        init(
-            name: String,
-            description: String? = nil,
-            lastModifiedDate: String? = nil,
-            isEnabled: Bool? = nil,
-            isLockedForEditing: Bool? = nil,
-            clean: Bool? = nil,
-            containerFilePath: String? = nil,
-            actions: [CiAction]? = nil,
-            branchStartCondition: CiBranchStartCondition? = nil,
-            tagStartCondition: CiTagStartCondition? = nil,
-            pullRequestStartCondition: CiPullRequestStartCondition? = nil,
-            scheduledStartCondition: CiScheduledStartCondition? = nil
-        ) {
-            self.name = name
-            self.description = description
-            self.lastModifiedDate = lastModifiedDate
-            self.isEnabled = isEnabled
-            self.isLockedForEditing = isLockedForEditing
-            self.clean = clean
-            self.containerFilePath = containerFilePath
-            self.actions = actions
-            self.branchStartCondition = branchStartCondition
-            self.tagStartCondition = tagStartCondition
-            self.pullRequestStartCondition = pullRequestStartCondition
-            self.scheduledStartCondition = scheduledStartCondition
-        }
     }
 
     nonisolated struct Relationships: Codable, Sendable, Hashable {
-        var repository: ResourceRelationship?
-        var xcodeVersion: ResourceRelationship?
-        var macOsVersion: ResourceRelationship?
-        var product: ResourceRelationship?
-
-        nonisolated struct ResourceRelationship: Codable, Sendable, Hashable {
-            let data: APIResourceIdentifier?
-        }
-
-        init(
-            repository: ResourceRelationship? = nil,
-            xcodeVersion: ResourceRelationship? = nil,
-            macOsVersion: ResourceRelationship? = nil,
-            product: ResourceRelationship? = nil
-        ) {
-            self.repository = repository
-            self.xcodeVersion = xcodeVersion
-            self.macOsVersion = macOsVersion
-            self.product = product
-        }
+        var repository: APIRelationship?
+        var xcodeVersion: APIRelationship?
+        var macOsVersion: APIRelationship?
     }
 }
 

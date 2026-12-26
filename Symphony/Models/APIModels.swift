@@ -28,6 +28,10 @@ nonisolated struct APIListResponseWithIncludes<T: Decodable & Sendable, I: Decod
     }
 }
 
+nonisolated struct APIRelationship: Codable, Sendable, Hashable {
+    let data: APIResourceIdentifier?
+}
+
 nonisolated struct APIResourceIdentifier: Codable, Sendable, Hashable {
     let type: String
     let id: String

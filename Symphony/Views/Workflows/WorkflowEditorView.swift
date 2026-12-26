@@ -547,12 +547,12 @@ struct WorkflowEditorView: View {
             case .edit(let detail):
                 let relationships: CiWorkflowUpdateRequest.Relationships? = {
                     let xcodeRel = selectedXcodeVersionID.map {
-                        CiWorkflowUpdateRequest.Relationships.Relationship(
+                        APIRelationship(
                             data: APIResourceIdentifier(type: "ciXcodeVersions", id: $0)
                         )
                     }
                     let macOsRel = selectedMacOsVersionID.map {
-                        CiWorkflowUpdateRequest.Relationships.Relationship(
+                        APIRelationship(
                             data: APIResourceIdentifier(type: "ciMacOsVersions", id: $0)
                         )
                     }

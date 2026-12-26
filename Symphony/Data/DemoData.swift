@@ -129,9 +129,8 @@ enum DemoData {
 
     static let pullRequests: [ScmPullRequest] = [
         ScmPullRequest(id: "demo-pr-12", attributes: .init(
-            title: "Add dark mode", number: 12, webUrl: nil,
-            sourceBranchName: "feature/dark-mode", destinationBranchName: "main",
-            isClosed: false, isCrossRepository: false
+            title: "Add dark mode", number: 12,
+            sourceBranchName: "feature/dark-mode", isClosed: false
         ))
     ]
 

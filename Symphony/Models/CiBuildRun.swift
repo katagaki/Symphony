@@ -26,11 +26,7 @@ nonisolated struct CiBuildRun: Codable, Identifiable, Sendable, Hashable {
     }
 
     nonisolated struct Relationships: Codable, Sendable, Hashable {
-        let sourceBranchOrTag: ResourceRelationship?
-
-        nonisolated struct ResourceRelationship: Codable, Sendable, Hashable {
-            let data: APIResourceIdentifier?
-        }
+        let sourceBranchOrTag: APIRelationship?
     }
 }
 
