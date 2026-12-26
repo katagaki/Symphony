@@ -45,26 +45,30 @@ struct ActionsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if code == nil, authorizing == nil, workflows == nil, !signedIn, let auth = GitHubAuthorization.configured {
-                    SignInBanner(
-                        image: "GitHubActionsMark",
-                        title: "GitHub Actions",
-                        message: "GitHub will request full access to public and private repositories for workflows and commit comparisons.",
-                        error: error
-                    ) {
-                        Button {
-                            signIn(auth)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(decorative: "GitHubActionsMark").resizable().frame(width: 20, height: 20)
-                                Text("Sign in with GitHub").font(.callout.weight(.medium))
+                if !signedIn, let auth = GitHubAuthorization.configured {
+                    if let authorizing {
+                        GitHubCodeBanner(code: code) { authorizing.cancel() }
+                    } else {
+                        SignInBanner(
+                            image: "GitHubActionsMark",
+                            title: "GitHub Actions",
+                            message: "GitHub will request full access to public and private repositories for workflows and commit comparisons.",
+                            error: error
+                        ) {
+                            Button {
+                                signIn(auth)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(decorative: "GitHubActionsMark").resizable().frame(width: 20, height: 20)
+                                    Text("Sign in with GitHub").font(.callout.weight(.medium))
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .foregroundStyle(colorScheme == .dark ? Color.black : .white)
+                                .background(colorScheme == .dark ? Color.white : .black, in: Capsule())
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .foregroundStyle(colorScheme == .dark ? Color.black : .white)
-                            .background(colorScheme == .dark ? Color.white : .black, in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 } else {
                     content
@@ -88,20 +92,7 @@ struct ActionsView: View {
 
     private var content: some View {
         List {
-            if let code {
-                Section {
-                    Text(code.user_code).font(.title.monospaced()).textSelection(.enabled)
-                    Button("Copy Code and Open GitHub") {
-                        UIPasteboard.general.string = code.user_code
-                        UIApplication.shared.open(code.verification_uri)
-                    }
-                    Button(role: .cancel) { authorizing?.cancel() }
-                } footer: {
-                    Text("Enter this code on GitHub, then return to Conductor.")
-                }
-            } else if authorizing != nil {
-                ProgressView()
-            } else if let workflows {
+            if let workflows {
                 Text(repository).font(.headline)
                 WorkflowSections(workflows: workflows, client: .github(repository, token: token), recent: $recent)
                 if workflows.isEmpty { Text("No workflows found") }
@@ -228,6 +219,49 @@ struct ActionsView: View {
                 recent = Dictionary(grouping: result.workflow_runs, by: { $0.workflow_id ?? -1 })
             }
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
+    }
+}
+
+private struct GitHubCodeBanner: View {
+    let code: GitHubAuthorization.Code?
+    let cancel: () -> Void
+
+    var body: some View {
+        SignInBanner(
+            image: "GitHubActionsMark",
+            title: "GitHub Actions",
+            message: "Enter this code on GitHub, then return to Conductor."
+        ) {
+            if let code {
+                Text(code.user_code)
+                    .font(.largeTitle.monospaced().weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(.quaternary, in: .rect(cornerRadius: 16))
+                Button {
+                    UIPasteboard.general.string = code.user_code
+                    UIApplication.shared.open(code.verification_uri)
+                } label: {
+                    Label("Copy Code and Open GitHub", systemImage: "doc.on.doc")
+                        .font(.callout.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(.primary)
+                .foregroundStyle(Color(uiColor: .systemBackground))
+            } else {
+                ProgressView()
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button(role: .cancel) { cancel() }
+                .buttonStyle(.glass)
+                .padding()
+        }
     }
 }
 
