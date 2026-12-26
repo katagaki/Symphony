@@ -80,7 +80,14 @@ capture() {
   done
 }
 
+pids=()
 for device in ${=DEVICES:-iPhone iPad}; do
   capture $device &
+  pids+=($!)
 done
-wait
+# A bare `wait` returns 0 even when a capture failed.
+failed=0
+for pid in $pids; do
+  wait $pid || failed=1
+done
+exit $failed
