@@ -5,6 +5,7 @@ struct BuildRunDetailView: View {
     @Environment(\.openURL) private var openURL
     let app: CiApp
     let buildRun: CiBuildRun
+    var previous: [CiBuildRun] = []
     @State private var manager: BuildRunManager?
     @State private var selectedAction: CiBuildAction?
     @State private var showTeamIDSheet = false
@@ -74,6 +75,9 @@ struct BuildRunDetailView: View {
                         Section("Build.Source") {
                             if let sha = commit.commitSha {
                                 LabeledContent("Build.Source.Commit", value: String(sha.prefix(7)))
+                                NavigationLink("Compare Commits") {
+                                    CommitComparison(head: sha, previous: previous)
+                                }
                             }
                             if let author = commit.author?.displayName {
                                 LabeledContent("Build.Source.Author", value: author)

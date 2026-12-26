@@ -206,7 +206,7 @@ struct WorkflowsView: View {
                 let isExpanded = expandedWorkflows.contains(workflow.id)
                 let visibleBuilds = isExpanded ? builds : Array(builds.prefix(initialBuildCount))
                 ForEach(visibleBuilds) { buildRun in
-                    NavigationLink(value: BuildRunRoute(app: app, buildRun: buildRun)) {
+                    NavigationLink(value: BuildRunRoute(app: app, buildRun: buildRun, previous: builds.filter { ($0.attributes.number ?? 0) < (buildRun.attributes.number ?? 0) && $0.attributes.sourceCommit?.commitSha != nil })) {
                         HStack(spacing: 16) {
                             BuildStatusIcon(
                                 progress: buildRun.attributes.executionProgress,
