@@ -90,9 +90,24 @@ nonisolated struct CiAction: Codable, Sendable, Hashable, Identifiable {
     var scheme: String?
     var platform: Platform?
     var isRequiredToPass: Bool?
+    var testConfiguration: TestConfiguration?
 
     var id: String {
         "\(name ?? "")|\(actionType?.rawValue ?? "")|\(platform?.rawValue ?? "")|\(scheme ?? "")"
+    }
+
+    nonisolated struct TestConfiguration: Codable, Sendable, Hashable {
+        var kind: String?
+        var testPlanName: String?
+        var testDestinations: [TestDestination]?
+
+        nonisolated struct TestDestination: Codable, Sendable, Hashable {
+            var deviceTypeName: String?
+            var deviceTypeIdentifier: String?
+            var runtimeName: String?
+            var runtimeIdentifier: String?
+            var kind: String?
+        }
     }
 
     nonisolated enum ActionType: String, Codable, Sendable, Hashable, CaseIterable {

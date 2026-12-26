@@ -676,6 +676,7 @@ struct EditableAction: Identifiable, Hashable {
     var destination: CiAction.Destination
     var buildDistributionAudience: CiAction.BuildDistributionAudience
     var isRequiredToPass: Bool
+    var original: CiAction?
 
     init(
         name: String,
@@ -704,6 +705,7 @@ struct EditableAction: Identifiable, Hashable {
         self.destination = action.destination ?? platform.defaultDestination
         self.buildDistributionAudience = action.buildDistributionAudience ?? .appStoreEligible
         self.isRequiredToPass = action.isRequiredToPass ?? true
+        self.original = action
     }
 
     var displayTitle: String {
@@ -725,7 +727,7 @@ struct EditableAction: Identifiable, Hashable {
     func toCiAction() -> CiAction {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedScheme = scheme.trimmingCharacters(in: .whitespacesAndNewlines)
-        return CiAction(
+        var result = CiAction(
             name: trimmedName.isEmpty ? "\(actionType.displayName) \(platform.displayName)" : trimmedName,
             actionType: actionType,
             destination: actionType == .archive ? nil : destination,
@@ -734,6 +736,19 @@ struct EditableAction: Identifiable, Hashable {
             platform: platform,
             isRequiredToPass: isRequiredToPass
         )
+        guard let original else { return result }
+
+        // Settings the editor doesn't show, or shows a default for, keep their loaded values.
+        let loaded = EditableAction(action: original)
+        guard actionType == loaded.actionType, platform == loaded.platform else { return result }
+        result.testConfiguration = original.testConfiguration
+        if destination == loaded.destination {
+            result.destination = original.destination
+        }
+        if buildDistributionAudience == loaded.buildDistributionAudience {
+            result.buildDistributionAudience = original.buildDistributionAudience
+        }
+        return result
     }
 }
 
