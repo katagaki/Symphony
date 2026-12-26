@@ -107,6 +107,17 @@ struct WorkflowsView: View {
         }
         .animation(.smooth, value: manager?.isShowingStaleData == true)
         .navigationBarTitleDisplayMode(.inline)
+        .alert(
+            "Workflows.FailedToUpdate",
+            isPresented: Binding(
+                get: { manager?.toggleError != nil },
+                set: { if !$0 { manager?.toggleError = nil } }
+            ),
+            presenting: manager?.toggleError
+        ) { _ in
+        } message: { error in
+            Text(error)
+        }
         .sheet(item: $selectedWorkflow) { workflow in
             if authManager.isDemoMode {
                 StartBuildView(workflow: workflow, demoMode: true)

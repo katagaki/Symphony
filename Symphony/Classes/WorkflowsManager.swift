@@ -10,6 +10,7 @@ final class WorkflowsManager {
     var isLoadingBuilds: Bool = false
     var isRefreshing: Bool = false
     var error: String?
+    var toggleError: String?
     /// When the data currently on screen was fetched from the network.
     var lastUpdated: Date?
     /// True when the last refresh failed and the view is showing cached data.
@@ -241,7 +242,7 @@ final class WorkflowsManager {
             if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
                 workflows[index].attributes.isEnabled = previousEnabled
             }
-            self.error = error.localizedDescription
+            toggleError = error.localizedDescription
         }
     }
 
