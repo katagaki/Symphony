@@ -124,6 +124,7 @@ struct ContentView: View {
             if authManager.isAuthenticated {
                 if horizontalSizeClass == .regular {
                     splitView
+                        .backgroundExtensionEffect()
                 } else {
                     stackView
                 }
