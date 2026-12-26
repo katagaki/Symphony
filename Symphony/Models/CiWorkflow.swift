@@ -235,6 +235,8 @@ nonisolated struct CiFilesAndFoldersRule: Codable, Sendable, Hashable {
     var mode: String?
     var matchers: [Matcher]?
 
+    static let anyFile = CiFilesAndFoldersRule(mode: "START_IF_ANY_FILE_MATCHES", matchers: [])
+
     nonisolated struct Matcher: Codable, Sendable, Hashable {
         var directory: String?
         var fileExtension: String?

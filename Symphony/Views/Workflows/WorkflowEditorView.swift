@@ -71,6 +71,11 @@ struct WorkflowEditorView: View {
         return false
     }
 
+    private var loadedAttributes: CiWorkflow.Attributes? {
+        if case .edit(let detail) = mode { return detail.workflow.attributes }
+        return nil
+    }
+
     private var canSave: Bool {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedContainer = containerFilePath.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -597,7 +602,7 @@ struct WorkflowEditorView: View {
         guard branchEnabled else { return nil }
         return CiBranchStartCondition(
             source: Self.parseMatcher(allMatch: branchAllMatch, text: branchPatternsText),
-            filesAndFoldersRule: CiFilesAndFoldersRule(mode: "START_IF_ANY_FILE_MATCHES", matchers: []),
+            filesAndFoldersRule: loadedAttributes?.branchStartCondition?.filesAndFoldersRule ?? .anyFile,
             autoCancel: branchAutoCancel
         )
     }
@@ -606,7 +611,7 @@ struct WorkflowEditorView: View {
         guard tagEnabled else { return nil }
         return CiTagStartCondition(
             source: Self.parseMatcher(allMatch: tagAllMatch, text: tagPatternsText),
-            filesAndFoldersRule: CiFilesAndFoldersRule(mode: "START_IF_ANY_FILE_MATCHES", matchers: []),
+            filesAndFoldersRule: loadedAttributes?.tagStartCondition?.filesAndFoldersRule ?? .anyFile,
             autoCancel: tagAutoCancel
         )
     }
@@ -616,7 +621,7 @@ struct WorkflowEditorView: View {
         return CiPullRequestStartCondition(
             source: Self.parseMatcher(allMatch: prSourceAllMatch, text: prSourcePatternsText),
             destination: Self.parseMatcher(allMatch: prDestAllMatch, text: prDestPatternsText),
-            filesAndFoldersRule: CiFilesAndFoldersRule(mode: "START_IF_ANY_FILE_MATCHES", matchers: []),
+            filesAndFoldersRule: loadedAttributes?.pullRequestStartCondition?.filesAndFoldersRule ?? .anyFile,
             autoCancel: prAutoCancel
         )
     }
