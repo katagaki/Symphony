@@ -163,7 +163,7 @@ struct PlayView: View {
             edit = created
             let result: Tracks = try await client.get("/\(created.id)/tracks")
             tracks = result.tracks ?? []
-        } catch { message = error.localizedDescription }
+        } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
     }
 
     private func close() async {
@@ -171,7 +171,7 @@ struct PlayView: View {
         busy = true
         message = nil
         do { _ = try await client().request("/\(edit.id)", method: "DELETE") }
-        catch { message = error.localizedDescription }
+        catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
         self.edit = nil
         tracks = []
         token = ""
@@ -195,7 +195,7 @@ struct PlayView: View {
             _ = try await client.request("/\(edit.id)/tracks/\(name)", method: "PUT", body: JSONEncoder().encode(track))
             _ = try await client.request("/\(edit.id):commit", method: "POST")
             message = String(localized: "Change committed. Reload tracks to check the release.")
-        } catch { message = error.localizedDescription }
+        } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
     }
 }
 

@@ -12,7 +12,6 @@ struct GitHubAuthorization {
     private struct Response: Decodable {
         let access_token: String?
         let error: String?
-        let error_description: String?
         let interval: Int?
     }
 
@@ -46,12 +45,27 @@ struct GitHubAuthorization {
             default: throw failure(result)
             }
         }
-        throw URLError(.timedOut)
+        throw Failure.expired
     }
 
-    private func failure(_ response: Response) -> Error {
-        NSError(domain: "GitHub", code: 1, userInfo: [NSLocalizedDescriptionKey:
-            response.error_description ?? response.error ?? String(localized: "Sign-in failed")])
+    enum Failure: LocalizedError {
+        case expired, denied, unknown
+
+        var errorDescription: String? {
+            switch self {
+            case .expired: String(localized: "This code expired. Sign in again to get a new code.")
+            case .denied: String(localized: "GitHub access was denied.")
+            case .unknown: String(localized: "Sign-in failed")
+            }
+        }
+    }
+
+    private func failure(_ response: Response) -> Failure {
+        switch response.error {
+        case "expired_token": .expired
+        case "access_denied": .denied
+        default: .unknown
+        }
     }
 
     private func post<T: Decodable>(_ path: String, _ parameters: [String: String]) async throws -> T {

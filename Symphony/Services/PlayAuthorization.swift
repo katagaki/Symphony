@@ -42,7 +42,9 @@ final class PlayAuthorization {
             user = account
             try await discover()
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            let failure = error as NSError
+            guard failure.domain != kGIDSignInErrorDomain || failure.code != GIDSignInError.Code.canceled.rawValue else { return }
+            self.error = ProviderClient.message(for: error, fallback: user == nil ? "Sign-in failed" : "Apps.FailedToLoad")
         }
     }
 

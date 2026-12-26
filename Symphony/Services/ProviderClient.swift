@@ -17,12 +17,31 @@ struct ProviderClient {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let details = json?["error"] as? [String: Any] ?? json
-            let message = details?["message"] as? String ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
-            throw NSError(domain: "Provider", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
+            throw HTTPFailure(status: http.statusCode)
         }
         return data
+    }
+
+    private struct HTTPFailure: LocalizedError {
+        let status: Int
+
+        var errorDescription: String? {
+            switch status {
+            case 401: String(localized: "Your session expired. Sign in again.")
+            case 403: String(localized: "Access denied. Check your account permissions.")
+            case 404: String(localized: "The requested item could not be found.")
+            case 429: String(localized: "Too many requests. Try again later.")
+            default: String(localized: "The request failed (HTTP \(status)).")
+            }
+        }
+    }
+
+    static func message(for error: Error, fallback: String.LocalizationValue) -> String? {
+        if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
+        if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure {
+            return error.localizedDescription
+        }
+        return String(localized: fallback)
     }
 
     func get<T: Decodable>(_ path: String) async throws -> T {

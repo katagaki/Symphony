@@ -94,6 +94,116 @@
         }
       }
     },
+    "Your session expired. Sign in again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションの有効期限が切れました。もう一度サインインしてください。"
+          }
+        }
+      }
+    },
+    "Access denied. Check your account permissions." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセスが拒否されました。アカウントの権限を確認してください。"
+          }
+        }
+      }
+    },
+    "The requested item could not be found." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指定された項目が見つかりません。"
+          }
+        }
+      }
+    },
+    "Too many requests. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストが多すぎます。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "The request failed (HTTP %lld)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストに失敗しました（HTTP %lld）。"
+          }
+        }
+      }
+    },
+    "This code expired. Sign in again to get a new code." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードの有効期限が切れました。もう一度サインインして新しいコードを取得してください。"
+          }
+        }
+      }
+    },
+    "GitHub access was denied." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubへのアクセスが拒否されました。"
+          }
+        }
+      }
+    },
+    "Could not load repositories." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポジトリを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "Could not load workflows." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "Could not complete the workflow request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローの操作に失敗しました。"
+          }
+        }
+      }
+    },
+    "Could not complete the Google Play request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Playの操作に失敗しました。"
+          }
+        }
+      }
+    },
     "Sign-in failed" : {
       "localizations" : {
         "ja" : {

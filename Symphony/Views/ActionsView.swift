@@ -81,7 +81,7 @@ struct ActionsView: View {
                     signedIn = true
                     name = repository
                     await listRepositories()
-                } catch { self.error = error.localizedDescription }
+                } catch { self.error = ProviderClient.message(for: error, fallback: "Sign-in failed") }
             }
         }
     }
@@ -177,7 +177,7 @@ struct ActionsView: View {
                 code = nil
                 await listRepositories()
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                self.error = ProviderClient.message(for: error, fallback: "Sign-in failed")
             }
         }
     }
@@ -198,7 +198,7 @@ struct ActionsView: View {
                 page += 1
             }
             repositories = all
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load repositories.") }
     }
 
     private func connect() async {
@@ -227,7 +227,7 @@ struct ActionsView: View {
                 let result: Runs = try await client.get("/actions/runs?per_page=100")
                 recent = Dictionary(grouping: result.workflow_runs, by: { $0.workflow_id ?? -1 })
             }
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
     }
 }
 
@@ -317,7 +317,7 @@ private struct WorkflowRuns: View {
             guard let client else { return }
             let result: Runs = try await client.get("/actions/workflows/\(workflow.id)/runs")
             runs = result.workflow_runs
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ProviderClient.message(for: error, fallback: "Could not complete the workflow request.") }
     }
 
     private func simulate(_ path: String) {
