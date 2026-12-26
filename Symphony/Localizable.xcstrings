@@ -2,6 +2,16 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%lld" : {},
+    "Request accepted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストを受け付けました"
+          }
+        }
+      }
+    },
     "Releases" : {
       "localizations" : {
         "ja" : {

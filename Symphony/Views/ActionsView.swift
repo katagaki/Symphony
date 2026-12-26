@@ -85,12 +85,20 @@ struct ActionsView: View {
         defer { loading = false }
         error = nil
         do {
-            let result: Workflows = try await ProviderClient.github(name, token: token).get("/actions/workflows?per_page=100")
+            let client = ProviderClient.github(name, token: token)
+            var all: [Workflows.Workflow] = []
+            var page = 1
+            while true {
+                let result: Workflows = try await client.get("/actions/workflows?per_page=100&page=\(page)")
+                all += result.workflows
+                if result.workflows.count < 100 { break }
+                page += 1
+            }
             if try KeychainService.load(for: .githubToken) != token {
                 try KeychainService.save(token, for: .githubToken)
             }
             repository = name
-            workflows = result.workflows
+            workflows = all
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -103,6 +111,7 @@ private struct WorkflowRuns: View {
     @State private var inputs = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var success = false
     @State private var pending: String?
 
     var body: some View {
@@ -120,6 +129,7 @@ private struct WorkflowRuns: View {
             }
             if busy { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
+            if success { Label("Request accepted", systemImage: "checkmark.circle") }
             Section("Recent Runs") {
                 ForEach(runs) { run in
                     VStack(alignment: .leading) {
@@ -154,6 +164,7 @@ private struct WorkflowRuns: View {
         busy = true
         defer { busy = false }
         error = nil
+        success = false
         do {
             if let path {
                 var body: Data?
@@ -163,6 +174,7 @@ private struct WorkflowRuns: View {
                     body = try JSONSerialization.data(withJSONObject: ["ref": ref, "inputs": object])
                 }
                 _ = try await client.request(path, method: "POST", body: body)
+                success = true
             }
             let result: Runs = try await client.get("/actions/workflows/\(workflow.id)/runs")
             runs = result.workflow_runs
