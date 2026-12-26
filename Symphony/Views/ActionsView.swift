@@ -29,10 +29,33 @@ struct ActionsView: View {
     @State private var loading = false
     @State private var error: String?
 
+    private struct Repository: Decodable {
+        let full_name: String
+    }
+
+    @State private var repositories: [Repository] = []
+    @State private var code: GitHubAuthorization.Code?
+    @State private var authorizing: Task<Void, Never>?
+    @State private var filter = ""
+    @State private var restored = false
+
     var body: some View {
         NavigationStack {
             List {
-                if let workflows {
+                if let code {
+                    Section {
+                        Text(code.user_code).font(.title.monospaced()).textSelection(.enabled)
+                        Button("Copy Code and Open GitHub") {
+                            UIPasteboard.general.string = code.user_code
+                            UIApplication.shared.open(code.verification_uri)
+                        }
+                        Button(role: .cancel) { authorizing?.cancel() }
+                    } footer: {
+                        Text("Enter this code on GitHub, then return to Conductor.")
+                    }
+                } else if authorizing != nil {
+                    ProgressView()
+                } else if let workflows {
                     Section(repository) {
                         ForEach(workflows) { workflow in
                             NavigationLink {
@@ -43,7 +66,28 @@ struct ActionsView: View {
                         }
                         if workflows.isEmpty { Text("No workflows found") }
                     }
-                    Button("Change Repository") { self.workflows = nil }
+                    Button("Change Repository") {
+                        self.workflows = nil
+                        Task { await listRepositories() }
+                    }
+                } else if !token.isEmpty && signedIn {
+                    Section("Repositories") {
+                        TextField("Filter repositories", text: $filter).autocorrectionDisabled()
+                        ForEach(repositories.filter { filter.isEmpty || $0.full_name.localizedCaseInsensitiveContains(filter) },
+                                id: \.full_name) { repo in
+                            Button(repo.full_name) {
+                                name = repo.full_name
+                                Task { await connect() }
+                            }
+                        }
+                        if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
+                    }
+                } else if let auth = GitHubAuthorization.configured {
+                    Section {
+                        Button("Sign in with GitHub") { signIn(auth) }
+                    } footer: {
+                        Text("GitHub will request full access to public and private repositories for workflows and commit comparisons.")
+                    }
                 } else {
                     Section {
                         TextField("owner/repository", text: $name)
@@ -51,36 +95,91 @@ struct ActionsView: View {
                         Button("Connect") { Task { await connect() } }
                             .disabled(name.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil || token.isEmpty)
                     } footer: {
-                        Text("Grant Actions access to manage runs and Contents read access to compare builds. The token is saved in Keychain.")
+                        Text("GitHub sign-in is not configured in this build. You can use a personal access token.")
                     }
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                if !repository.isEmpty {
+                if loading { ProgressView() }
+                if let error { Text(error).foregroundStyle(.red) }
+                if signedIn {
                     Button("Disconnect", role: .destructive) {
                         KeychainService.delete(for: .githubToken)
                         repository = ""
                         name = ""
                         token = ""
                         workflows = nil
+                        repositories = []
+                        filter = ""
+                        signedIn = false
                         error = nil
                     }
                 }
-                if loading { ProgressView() }
-                if let error { Text(error).foregroundStyle(.red) }
             }
             .disabled(loading)
             .navigationTitle("Actions")
             .task {
-                guard workflows == nil, name.isEmpty, !repository.isEmpty else { return }
-                name = repository
-                token = (try? KeychainService.load(for: .githubToken)) ?? ""
-                if !token.isEmpty { await connect() }
+                guard !restored else { return }
+                restored = true
+                do {
+                    guard let saved = try KeychainService.load(for: .githubToken) else { return }
+                    token = saved
+                    signedIn = true
+                    name = repository
+                    if name.isEmpty { await listRepositories() } else { await connect() }
+                } catch { self.error = error.localizedDescription }
             }
-            .refreshable { if workflows != nil { await connect() } }
+            .refreshable {
+                guard signedIn else { return }
+                if workflows != nil { await connect() } else { await listRepositories() }
+            }
         }
     }
 
+    @State private var signedIn = false
+
+    private func signIn(_ auth: GitHubAuthorization) {
+        guard authorizing == nil else { return }
+        error = nil
+        authorizing = Task {
+            defer { authorizing = nil; code = nil }
+            do {
+                let challenge = try await auth.begin()
+                code = challenge
+                let credential = try await auth.authorize(challenge)
+                try Task.checkCancellation()
+                try KeychainService.save(credential, for: .githubToken)
+                token = credential
+                signedIn = true
+                repository = ""
+                code = nil
+                await listRepositories()
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func listRepositories() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        error = nil
+        do {
+            let client = ProviderClient(base: "https://api.github.com", token: token)
+            var page = 1
+            var all: [Repository] = []
+            while true {
+                let result: [Repository] = try await client.get("/user/repos?sort=full_name&per_page=100&page=\(page)")
+                all += result
+                if result.count < 100 { break }
+                page += 1
+            }
+            repositories = all
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func connect() async {
+        guard !loading else { return }
         loading = true
         defer { loading = false }
         error = nil
@@ -97,6 +196,7 @@ struct ActionsView: View {
             if try KeychainService.load(for: .githubToken) != token {
                 try KeychainService.save(token, for: .githubToken)
             }
+            signedIn = true
             repository = name
             workflows = all
         } catch { self.error = error.localizedDescription }
