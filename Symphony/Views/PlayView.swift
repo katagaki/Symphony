@@ -40,6 +40,7 @@ struct PlayView: View {
     @State private var busy = false
     @State private var message: String?
     @State private var change: Change?
+    @State private var selection = PlayTrack.production
     @State private var opening = false
 
     private struct Change: Identifiable {
@@ -63,8 +64,11 @@ struct PlayView: View {
                     } else {
                         List {
                             PlayAppHeader(app: app, demo: false)
-                            if edit == nil {
-                                Button("Load Tracks") {
+                            PlayTrackPicker(selection: $selection)
+                            if edit == nil && !busy {
+                                ServingTracks(app: app, authorization: authorization, selection: selection)
+                                    .id(app.id)
+                                Button("Manage Releases") {
                                     package = app.packageName
                                     opening = true
                                 }
@@ -73,7 +77,12 @@ struct PlayView: View {
                         }
                         .contentMargins(.top, 0, for: .scrollContent)
                         .navigationBarTitleDisplayMode(.inline)
-                        .onAppear { if app.packageName != package { message = nil } }
+                        .onAppear {
+                            if edit == nil {
+                                selection = .production
+                                message = nil
+                            }
+                        }
                         .navigationBarBackButtonHidden(busy || edit != nil)
                     }
                 } disconnect: {
@@ -120,13 +129,14 @@ struct PlayView: View {
                 Section {
                     TextField("Package name", text: $package)
                     SecureField("OAuth access token", text: $token)
-                    Button("Load Tracks") { opening = true }
+                    Button("Open Edit") { opening = true }
                         .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
                 } footer: {
                     Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+            if edit != nil { PlayTrackPicker(selection: $selection) }
             trackSections
         }
     }
@@ -135,13 +145,13 @@ struct PlayView: View {
         if edit != nil {
             Section(package) {
                 Button("Close Edit") { Task { await close() } }
-                if tracks.isEmpty && !busy { Text("No tracks available") }
+                if !busy && !tracks.contains(where: { PlayTrack($0.track) == selection }) { Text("No releases") }
             }
         }
         if busy { ProgressView() }
         if let message { Text(message) }
-        ForEach(tracks, id: \.track) { track in
-            Section(track.track) {
+        ForEach(tracks.filter { PlayTrack($0.track) == selection }, id: \.track) { track in
+            Section {
                 let releases = track.releases ?? []
                 if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
                 ForEach(releases.indices, id: \.self) { index in
@@ -149,6 +159,8 @@ struct PlayView: View {
                         change = Change(track: track, index: index, action: action)
                     }
                 }
+            } header: {
+                if selection == .alpha && track.track != "alpha" { Text(track.track) }
             }
         }
     }
@@ -197,7 +209,7 @@ struct PlayView: View {
             let name = track.track.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
             _ = try await client.request("/\(edit.id)/tracks/\(name)", method: "PUT", body: JSONEncoder().encode(track))
             _ = try await client.request("/\(edit.id):commit", method: "POST")
-            message = String(localized: "Change committed. Reload tracks to check the release.")
+            message = String(localized: "Change committed.")
         } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
     }
 }
@@ -209,7 +221,15 @@ private struct ReleaseRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(release.name ?? (release.versionCodes ?? []).joined(separator: ", ")).font(.headline)
-            Text(release.status).foregroundStyle(.secondary)
+            Group {
+                switch release.status {
+                case "inProgress": Text("Rolling out")
+                case "halted": Text("Halted")
+                case "completed": Text("Completed")
+                case "draft": Text("Draft")
+                default: Text(release.status)
+                }
+            }.foregroundStyle(.secondary)
             if let fraction = release.userFraction {
                 ProgressView(value: fraction) { Text(fraction, format: .percent) }
                 if release.status == "inProgress" || release.status == "halted" {
@@ -227,12 +247,15 @@ private struct ReleaseRow: View {
 
 struct DemoPlayTracks: View {
     let app: PlayApp
+    @State private var selection = PlayTrack.production
     @State private var halted = false
 
     var body: some View {
         List {
             PlayAppHeader(app: app, demo: true)
-            Section("production") {
+            PlayTrackPicker(selection: $selection)
+            switch selection {
+            case .production:
                 ReleaseRow(release: .init(
                     name: "2.4.0 (124)", versionCodes: ["124"],
                     status: halted ? "halted" : "inProgress", userFraction: 0.35,
@@ -241,12 +264,17 @@ struct DemoPlayTracks: View {
                         .init(language: "ja-JP", text: "ウィジェットを追加し、起動時間を短縮しました。")
                     ], countryTargeting: nil, inAppUpdatePriority: nil
                 )) { _ in halted.toggle() }
-            }
-            Section("beta") {
+            case .beta:
                 ReleaseRow(release: .init(
                     name: "2.5.0 (130)", versionCodes: ["130"], status: "completed", userFraction: nil,
                     releaseNotes: [.init(language: "en-US", text: "Preview the new settings screen.")],
                     countryTargeting: nil, inAppUpdatePriority: nil
+                )) { _ in }
+            case .alpha, .internalTesting:
+                let version = selection == .alpha ? "134" : "138"
+                ReleaseRow(release: .init(
+                    name: "2.6.0 (\(version))", versionCodes: [version], status: "completed", userFraction: nil,
+                    releaseNotes: nil, countryTargeting: nil, inAppUpdatePriority: nil
                 )) { _ in }
             }
         }
