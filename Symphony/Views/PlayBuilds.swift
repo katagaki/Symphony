@@ -130,7 +130,7 @@ struct PlayBuilds: View {
                     error = nil
                 } catch { self.error = error.localizedDescription }
             }
-            .alert(target.isEmpty ? "Upload build?" : "Add build to draft?", isPresented: $confirming) {
+            .alert(LocalizedStringKey(target.isEmpty ? "Upload build?" : "Add build to draft?"), isPresented: $confirming) {
                 Button("Commit Change") { Task { await save() } }
                 Button(role: .cancel) {}
             } message: {
