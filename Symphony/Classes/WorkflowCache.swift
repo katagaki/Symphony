@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 nonisolated struct CachedAppWorkflows: Codable, Sendable {
     var productID: String?
@@ -10,7 +9,6 @@ nonisolated struct CachedAppWorkflows: Codable, Sendable {
     var fetchedAt: Date?
 }
 
-@Observable
 final class WorkflowCache {
     static let shared = WorkflowCache()
 

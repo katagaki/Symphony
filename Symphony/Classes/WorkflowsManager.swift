@@ -40,12 +40,8 @@ final class WorkflowsManager {
     func loadWorkflows() async {
         error = nil
         if isDemoMode {
-            isLoading = true
             workflows = sortedByName(DemoData.workflows(forAppID: app.id))
-            isLoadingBuilds = true
             await loadDemoBuildRuns()
-            isLoadingBuilds = false
-            isLoading = false
             return
         }
 
@@ -106,7 +102,6 @@ final class WorkflowsManager {
     }
 
     func refreshBuildRuns() async {
-        if isDemoMode { return }
         guard productID != nil else { return }
         isRefreshing = true
         let anySucceeded = await loadBuildRuns(for: workflows)

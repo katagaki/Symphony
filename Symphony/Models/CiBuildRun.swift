@@ -13,7 +13,6 @@ nonisolated struct CiBuildRun: Codable, Identifiable, Sendable, Hashable {
         let sourceCommit: SourceCommit?
         let executionProgress: ExecutionProgress?
         let completionStatus: CompletionStatus?
-        let isPullRequestBuild: Bool?
     }
 
     nonisolated struct SourceCommit: Codable, Sendable, Hashable {

@@ -159,7 +159,6 @@ final class AppsManager {
 
     // MARK: - Cache
 
-    @discardableResult
     private func applyCache() -> Bool {
         guard apps.isEmpty,
               let cacheKey,

@@ -1,12 +1,10 @@
 import Foundation
-import Observation
 
 nonisolated struct CachedAppList: Codable, Sendable {
     var apps: [CiApp]
     var fetchedAt: Date
 }
 
-@Observable
 final class AppListCache {
     static let shared = AppListCache()
 

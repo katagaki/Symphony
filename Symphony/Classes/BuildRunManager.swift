@@ -57,7 +57,6 @@ final class BuildRunManager {
 
     /// Refetches the build run without tearing down already-rendered content.
     func refreshBuildRun(id: String) async {
-        if isDemoMode { return }
         guard let api else { return }
         isRefreshing = true
         do {
@@ -105,7 +104,6 @@ final class BuildRunManager {
     }
 
     func startBuild(workflowID: String, gitReferenceID: String) async {
-        if isDemoMode { return }
         guard let api else { return }
         isStartingBuild = true
         error = nil
@@ -121,7 +119,6 @@ final class BuildRunManager {
     }
 
     func startBuild(workflowID: String, pullRequestID: String) async {
-        if isDemoMode { return }
         guard let api else { return }
         isStartingBuild = true
         error = nil
@@ -159,19 +156,7 @@ final class BuildRunManager {
         isLoadingIssues = false
     }
 
-    func cancelBuildRun(id: String) async {
-        if isDemoMode { return }
-        guard let api else { return }
-        do {
-            try await api.cancelBuildRun(id: id)
-            await loadBuildRun(id: id)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
     func pollBuildStatus(id: String) async {
-        if isDemoMode { return }
         guard let api else { return }
         while buildRun?.attributes.executionProgress != .complete {
             try? await Task.sleep(for: .seconds(10))
@@ -186,17 +171,6 @@ final class BuildRunManager {
                 // Try again on the next pass.
             }
             isRefreshing = false
-        }
-    }
-
-    func loadArtifacts(forActionID actionID: String) async {
-        if isDemoMode { return }
-        guard let api else { return }
-        do {
-            let actionArtifacts = try await api.listArtifacts(forBuildActionID: actionID)
-            artifacts[actionID] = actionArtifacts
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 
@@ -291,7 +265,6 @@ final class BuildRunManager {
         let entryCount = Int(readUInt16(data, at: eocd + 10))
         let cdOffset = Int(readUInt32(data, at: eocd + 16))
 
-        // Parse central directory entries
         struct ZipEntry {
             let name: String
             let compressionMethod: UInt16
@@ -328,7 +301,6 @@ final class BuildRunManager {
             pos = nameEnd + extraLen + commentLen
         }
 
-        // Extract text-like files
         let textExtensions = [".ips", ".log", ".txt", ".json", ".crash"]
         var extractedTexts: [(name: String, content: String)] = []
 

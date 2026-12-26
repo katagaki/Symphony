@@ -8,7 +8,6 @@ nonisolated struct CiIssue: Decodable, Identifiable, Sendable, Hashable {
         let issueType: IssueType?
         let message: String?
         let fileSource: FileSource?
-        let category: String?
     }
 
     nonisolated struct FileSource: Decodable, Sendable, Hashable {

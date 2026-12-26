@@ -123,8 +123,6 @@ struct AppsListView: View {
                 Group {
                     if appsManager?.isRefreshing == true {
                         ProgressView()
-                    } else {
-                        EmptyView()
                     }
                 }
             }

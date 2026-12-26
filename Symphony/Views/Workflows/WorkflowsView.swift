@@ -78,8 +78,6 @@ struct WorkflowsView: View {
                             Group {
                                 if manager.isRefreshing {
                                     ProgressView()
-                                } else {
-                                    EmptyView()
                                 }
                             }
                         }

@@ -143,8 +143,6 @@ struct BuildRunDetailView: View {
                         Group {
                             if manager.isRefreshing {
                                 ProgressView()
-                            } else {
-                                EmptyView()
                             }
                         }
                     }
@@ -182,7 +180,6 @@ struct BuildRunDetailView: View {
                 manager = m
                 await m.loadBuildRun(id: buildRun.id, initial: buildRun)
 
-                // Poll if build is still in progress
                 if buildRun.attributes.executionProgress != .complete {
                     await m.pollBuildStatus(id: buildRun.id)
                 }

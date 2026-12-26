@@ -240,7 +240,6 @@ actor AppStoreConnectAPI {
                 URLQueryItem(name: "fields[scmGitReferences]", value: "name,kind")
             ]
         )
-        // Map git reference ID → branch/tag name
         var branchNames: [String: String] = [:]
         let refsByID = Dictionary(
             response.included.map { ($0.id, $0) },
@@ -308,11 +307,6 @@ actor AppStoreConnectAPI {
             path: "/v1/ciBuildRuns", body: body
         )
         return response.data
-    }
-
-    func cancelBuildRun(id: String) async throws {
-        // TODO: Does not work, may need to wait for an official API
-        try await client.delete(path: "/v1/ciBuildRuns/\(id)")
     }
 
     // MARK: - Builds
@@ -452,12 +446,7 @@ nonisolated struct StartBuildRunRequest: Encodable, Sendable {
     }
 
     nonisolated struct Relationship: Encodable, Sendable {
-        let data: ResourceIdentifier
-    }
-
-    nonisolated struct ResourceIdentifier: Encodable, Sendable {
-        let type: String
-        let id: String
+        let data: APIResourceIdentifier
     }
 }
 

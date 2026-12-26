@@ -17,12 +17,10 @@ struct BuildStatusBadge: View {
     }
 
     nonisolated var labelText: String {
-        if let progress, progress != .complete {
-            switch progress {
-            case .pending: return String(localized: "Build.Status.Pending")
-            case .running: return String(localized: "Build.Status.Running")
-            case .complete: return String(localized: "Build.Status.Complete")
-            }
+        switch progress {
+        case .pending: return String(localized: "Build.Status.Pending")
+        case .running: return String(localized: "Build.Status.Running")
+        case .complete, nil: break
         }
 
         guard let status else { return String(localized: "Build.Status.Unknown") }
@@ -36,12 +34,10 @@ struct BuildStatusBadge: View {
     }
 
     var iconName: String {
-        if let progress, progress != .complete {
-            switch progress {
-            case .pending: return "clock"
-            case .running: return "arrow.triangle.2.circlepath"
-            case .complete: return "checkmark"
-            }
+        switch progress {
+        case .pending: return "clock"
+        case .running: return "arrow.triangle.2.circlepath"
+        case .complete, nil: break
         }
 
         guard let status else { return "questionmark" }
@@ -55,12 +51,10 @@ struct BuildStatusBadge: View {
     }
 
     var iconColor: Color {
-        if let progress, progress != .complete {
-            switch progress {
-            case .pending: return .orange
-            case .running: return .blue
-            case .complete: return .green
-            }
+        switch progress {
+        case .pending: return .orange
+        case .running: return .blue
+        case .complete, nil: break
         }
 
         guard let status else { return .gray }
@@ -84,7 +78,6 @@ struct BuildStatusIcon: View {
     }
 }
 
-/// A filled circle in the status color with the status glyph drawn in white.
 struct BuildStatusSymbol: View {
     let progress: ExecutionProgress?
     let status: CompletionStatus?

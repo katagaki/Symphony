@@ -1,7 +1,5 @@
 import Foundation
-import Observation
 
-@Observable
 final class LatestBuildCache {
     static let shared = LatestBuildCache()
 

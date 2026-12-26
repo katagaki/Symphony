@@ -74,40 +74,30 @@ enum DemoData {
 
     static func buildRuns(forWorkflowID workflowID: String) -> [CiBuildRun] {
         switch workflowID {
-        // Xenon iOS - 5 builds (2 failed)
         case "demo-app-xenon-workflow-ios":
             return xenonIOSBuilds
-        // Xenon macOS - 5 builds (2 failed)
         case "demo-app-xenon-workflow-macos":
             return xenonMacOSBuilds
-        // Amethyst iOS - 1 build
         case "demo-app-amethyst-workflow-ios":
             return amethystIOSBuilds
-        // Amethyst macOS - 1 build
         case "demo-app-amethyst-workflow-macos":
             return amethystMacOSBuilds
-        // Dahlia iOS - 3 builds
         case "demo-app-dahlia-workflow-ios":
             return dahliaIOSBuilds
-        // Dahlia macOS - 3 builds
         case "demo-app-dahlia-workflow-macos":
             return dahliaMacOSBuilds
-        // Sirius iOS - latest build still running
         case "demo-app-sirius-workflow-ios":
             return siriusIOSBuilds
         case "demo-app-sirius-workflow-macos":
             return siriusMacOSBuilds
-        // Oboro iOS - latest build failed
         case "demo-app-oboro-workflow-ios":
             return oboroIOSBuilds
         case "demo-app-oboro-workflow-macos":
             return oboroMacOSBuilds
-        // Code Zero iOS - latest build pending
         case "demo-app-codezero-workflow-ios":
             return codeZeroIOSBuilds
         case "demo-app-codezero-workflow-macos":
             return codeZeroMacOSBuilds
-        // Kailua - all builds succeeded
         case "demo-app-kailua-workflow-ios":
             return kailuaIOSBuilds
         case "demo-app-kailua-workflow-macos":
@@ -158,7 +148,6 @@ enum DemoData {
     }
 
     static func buildActions(forBuildRunID buildRunID: String) -> [CiBuildAction] {
-        // Determine status from build run
         guard let build = allBuilds.first(where: { $0.id == buildRunID }) else {
             return []
         }
@@ -224,8 +213,7 @@ enum DemoData {
                     attributes: .init(
                         issueType: .testFailure,
                         message: "testImageCacheEviction(): XCTAssertEqual failed: (\"3\") is not equal to (\"0\")",
-                        fileSource: .init(path: "Tests/ImageCacheTests.swift", lineNumber: 87),
-                        category: nil
+                        fileSource: .init(path: "Tests/ImageCacheTests.swift", lineNumber: 87)
                     )
                 ),
                 CiIssue(
@@ -233,8 +221,7 @@ enum DemoData {
                     attributes: .init(
                         issueType: .testFailure,
                         message: "testConcurrentAccess(): Asynchronous wait failed: Exceeded timeout of 5 seconds",
-                        fileSource: .init(path: "Tests/ImageCacheTests.swift", lineNumber: 132),
-                        category: nil
+                        fileSource: .init(path: "Tests/ImageCacheTests.swift", lineNumber: 132)
                     )
                 ),
             ]
@@ -245,8 +232,7 @@ enum DemoData {
                 attributes: .init(
                     issueType: .error,
                     message: "Cannot find 'ImageCacheConfiguration' in scope",
-                    fileSource: .init(path: "Sources/Caching/ImageCache.swift", lineNumber: 42),
-                    category: nil
+                    fileSource: .init(path: "Sources/Caching/ImageCache.swift", lineNumber: 42)
                 )
             ),
         ]
@@ -394,8 +380,7 @@ enum DemoData {
                     author: .init(displayName: "Demo User")
                 ),
                 executionProgress: progress,
-                completionStatus: status,
-                isPullRequestBuild: false
+                completionStatus: status
             ),
             relationships: nil
         )
