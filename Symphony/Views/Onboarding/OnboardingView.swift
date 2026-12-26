@@ -40,6 +40,20 @@ private struct AppStoreSetupSheet: View {
                 .listRowBackground(Color.clear)
                 .listSectionSpacing(.zero)
 
+                Section {
+                    Button {
+                        authManager.enterDemoMode()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("Onboarding.DemoMode")
+                            Spacer()
+                        }
+                    }
+                } footer: {
+                    Text("Onboarding.DemoModeFooter")
+                }
+
                 APIKeyFields(draft: $draft)
 
                 if let error = authManager.validationError {
@@ -73,20 +87,6 @@ private struct AppStoreSetupSheet: View {
                         }
                     }
                     .disabled(!draft.isComplete || authManager.isValidating)
-                }
-
-                Section {
-                    Button {
-                        authManager.enterDemoMode()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Text("Onboarding.DemoMode")
-                            Spacer()
-                        }
-                    }
-                } footer: {
-                    Text("Onboarding.DemoModeFooter")
                 }
             }
             .disabled(authManager.isValidating)
