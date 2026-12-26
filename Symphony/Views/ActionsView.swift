@@ -24,7 +24,10 @@ private struct Runs: Decodable {
 
 struct ActionsView: View {
     let demo: Bool
-    @Environment(AuthenticationManager.self) private var authManager
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var login: String?
+
+    private struct Profile: Decodable { let login: String }
     @State private var path = NavigationPath()
     @State private var history: [String: [Int: [Runs.Run]]] = [:]
     @Environment(\.colorScheme) private var colorScheme
@@ -140,34 +143,33 @@ struct ActionsView: View {
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .refreshable { await listRepositories() }
+        .task(id: token) {
+            guard !demo, !token.isEmpty, login == nil else { return }
+            let client = ProviderClient(base: "https://api.github.com", token: token)
+            let profile: Profile? = try? await client.get("/user")
+            if !Task.isCancelled { login = profile?.login }
+        }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Image("GitHubActionsMark").resizable().frame(width: 24, height: 24)
-                    .accessibilityLabel("GitHub")
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if demo {
-                        Text("Demo Mode")
-                        Button("Shared.ExitDemoMode") { authManager.signOut() }
-                    } else {
-                        Button("Disconnect", role: .destructive) {
-                            KeychainService.delete(for: .githubToken)
-                            repository = ""
-                            name = ""
-                            token = ""
-                            repositories = []
-                            history = [:]
-                            filter = ""
-                            signedIn = false
-                            error = nil
-                        }
-                        .disabled(loading)
-                    }
-                } label: { Image(systemName: "ellipsis") }
+            ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
+                ServiceAccountMenu(signOut: disconnect) {
+                    Label(login.map { "@" + $0 } ?? "GitHub", systemImage: "checkmark")
+                }
+                .disabled(loading)
             }
         }
+    }
+
+    private func disconnect() {
+        login = nil
+        KeychainService.delete(for: .githubToken)
+        repository = ""
+        name = ""
+        token = ""
+        repositories = []
+        history = [:]
+        filter = ""
+        signedIn = false
+        error = nil
     }
 
     private var manualAccess: some View {

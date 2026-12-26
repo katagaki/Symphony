@@ -8,7 +8,6 @@ struct PlayBrowser<Detail: View>: View {
     let disconnect: () -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(AuthenticationManager.self) private var authManager
     @AppStorage("confirmPlayEdit") private var confirmEdit = true
     @State private var selection: PlayApp?
     @State private var search = ""
@@ -129,17 +128,10 @@ struct PlayBrowser<Detail: View>: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }
             ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
-                Menu {
-                    if let authorization {
-                        Text(authorization.user?.profile?.email ?? "Google Play")
-                        Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                        Button("Disconnect", role: .destructive, action: disconnect)
-                            .disabled(locked)
-                    } else {
-                        Text("Demo Mode")
-                        Button("Shared.ExitDemoMode") { authManager.signOut() }
-                    }
-                } label: { Image(systemName: "person.crop.circle") }
+                ServiceAccountMenu(signOut: disconnect) {
+                    Label(authorization?.user?.profile?.email ?? "Google Play", systemImage: "checkmark")
+                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
