@@ -13,6 +13,16 @@ actor AppStoreConnectAPI {
         self.client = client
     }
 
+    private func getAllPages<T: Decodable & Sendable>(path: String, queryItems: [URLQueryItem]) async throws -> [T] {
+        var response: APIListResponse<T> = try await client.get(path: path, queryItems: queryItems)
+        var items = response.data
+        while let next = response.links?.next.flatMap(URL.init(string:)) {
+            response = try await client.get(url: next)
+            items += response.data
+        }
+        return items
+    }
+
     // MARK: - Apps
 
     func listApps() async throws -> [CiApp] {
@@ -403,27 +413,25 @@ actor AppStoreConnectAPI {
     // MARK: - Git References
 
     func listGitReferences(forRepositoryID repoID: String) async throws -> [GitReference] {
-        let response: APIListResponse<GitReference> = try await client.get(
+        try await getAllPages(
             path: "/v1/scmRepositories/\(repoID)/gitReferences",
             queryItems: [
                 URLQueryItem(name: "fields[scmGitReferences]", value: "name,kind,isDeleted"),
                 URLQueryItem(name: "limit", value: "200")
             ]
         )
-        return response.data
     }
 
     // MARK: - Pull Requests
 
     func listPullRequests(forRepositoryID repoID: String) async throws -> [ScmPullRequest] {
-        let response: APIListResponse<ScmPullRequest> = try await client.get(
+        try await getAllPages(
             path: "/v1/scmRepositories/\(repoID)/pullRequests",
             queryItems: [
                 URLQueryItem(name: "fields[scmPullRequests]", value: "title,number,webUrl,sourceBranchName,destinationBranchName,isClosed,isCrossRepository"),
                 URLQueryItem(name: "limit", value: "200")
             ]
         )
-        return response.data
     }
 }
 
