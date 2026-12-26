@@ -109,8 +109,6 @@ struct WorkflowEditorView: View {
         case .create(_, let defaultContainerPath):
             _containerFilePath = State(initialValue: defaultContainerPath ?? "")
             _branchEnabled = State(initialValue: true)
-            _branchAllMatch = State(initialValue: false)
-            _branchPatternsText = State(initialValue: "main")
             _actions = State(initialValue: [
                 EditableAction(
                     name: "\(CiAction.ActionType.build.displayName) \(CiAction.Platform.ios.displayName)",
@@ -136,21 +134,21 @@ struct WorkflowEditorView: View {
             if let branch = attrs.branchStartCondition {
                 _branchEnabled = State(initialValue: true)
                 _branchAllMatch = State(initialValue: branch.source?.isAllMatch ?? false)
-                _branchPatternsText = State(initialValue: Self.formatPatterns(branch.source))
+                _branchPatternsText = State(initialValue: branch.source?.patternsText ?? "")
                 _branchAutoCancel = State(initialValue: branch.autoCancel ?? true)
             }
             if let tag = attrs.tagStartCondition {
                 _tagEnabled = State(initialValue: true)
                 _tagAllMatch = State(initialValue: tag.source?.isAllMatch ?? false)
-                _tagPatternsText = State(initialValue: Self.formatPatterns(tag.source))
+                _tagPatternsText = State(initialValue: tag.source?.patternsText ?? "")
                 _tagAutoCancel = State(initialValue: tag.autoCancel ?? true)
             }
             if let pr = attrs.pullRequestStartCondition {
                 _prEnabled = State(initialValue: true)
                 _prSourceAllMatch = State(initialValue: pr.source?.isAllMatch ?? true)
-                _prSourcePatternsText = State(initialValue: Self.formatPatterns(pr.source))
+                _prSourcePatternsText = State(initialValue: pr.source?.patternsText ?? "")
                 _prDestAllMatch = State(initialValue: pr.destination?.isAllMatch ?? false)
-                _prDestPatternsText = State(initialValue: Self.formatPatterns(pr.destination))
+                _prDestPatternsText = State(initialValue: pr.destination?.patternsText ?? "")
                 _prAutoCancel = State(initialValue: pr.autoCancel ?? true)
             }
             if let scheduled = attrs.scheduledStartCondition {
@@ -159,7 +157,7 @@ struct WorkflowEditorView: View {
                 _scheduleDays = State(initialValue: Set(scheduled.schedule?.days ?? [.monday]))
                 _scheduleHour = State(initialValue: scheduled.schedule?.hour ?? 9)
                 _scheduleMinute = State(initialValue: scheduled.schedule?.minute ?? 0)
-                _scheduleBranchText = State(initialValue: Self.formatPatterns(scheduled.source))
+                _scheduleBranchText = State(initialValue: scheduled.source?.patternsText ?? "")
             }
             _actions = State(initialValue: (attrs.actions ?? []).map(EditableAction.init(action:)))
         }
@@ -335,7 +333,6 @@ struct WorkflowEditorView: View {
 
     private var startConditionsSection: some View {
         Section {
-            // Branch Start Condition
             Toggle("Workflow.StartCondition.Branch", isOn: $branchEnabled)
             if branchEnabled {
                 Toggle("Workflow.Editor.AllBranches", isOn: $branchAllMatch)
@@ -347,7 +344,6 @@ struct WorkflowEditorView: View {
                 Toggle("Workflow.Editor.AutoCancel", isOn: $branchAutoCancel)
             }
 
-            // Tag Start Condition
             Toggle("Workflow.StartCondition.Tag", isOn: $tagEnabled)
             if tagEnabled {
                 Toggle("Workflow.Editor.AllTags", isOn: $tagAllMatch)
@@ -359,7 +355,6 @@ struct WorkflowEditorView: View {
                 Toggle("Workflow.Editor.AutoCancel", isOn: $tagAutoCancel)
             }
 
-            // Pull Request Start Condition
             Toggle("Workflow.StartCondition.PullRequest", isOn: $prEnabled)
             if prEnabled {
                 Toggle("Workflow.Editor.AnySourceBranch", isOn: $prSourceAllMatch)
@@ -377,7 +372,6 @@ struct WorkflowEditorView: View {
                 Toggle("Workflow.Editor.AutoCancel", isOn: $prAutoCancel)
             }
 
-            // Scheduled Start Condition
             Toggle("Workflow.StartCondition.Schedule", isOn: $scheduleEnabled)
             if scheduleEnabled {
                 Picker("Workflow.Editor.Frequency", selection: $scheduleFrequency) {
@@ -634,7 +628,7 @@ struct WorkflowEditorView: View {
         guard scheduleEnabled else { return nil }
         let orderedDays = CiScheduledStartCondition.Schedule.Day.allCases.filter { scheduleDays.contains($0) }
         let loadedSource = loadedAttributes?.scheduledStartCondition?.source
-        let source = loadedSource != nil && scheduleBranchText == Self.formatPatterns(loadedSource)
+        let source = loadedSource != nil && scheduleBranchText == loadedSource?.patternsText
             ? loadedSource
             : Self.parseMatcher(allMatch: false, text: scheduleBranchText.isEmpty ? "main" : scheduleBranchText)
         return CiScheduledStartCondition(
@@ -668,14 +662,6 @@ struct WorkflowEditorView: View {
         }
         return CiGitPatternMatcher(isAllMatch: false, patterns: patterns)
     }
-
-    private static func formatPatterns(_ matcher: CiGitPatternMatcher?) -> String {
-        guard let patterns = matcher?.patterns else { return "" }
-        return patterns.compactMap { item -> String? in
-            guard let text = item.pattern, !text.isEmpty else { return nil }
-            return item.isPrefix == true ? "\(text)*" : text
-        }.joined(separator: ", ")
-    }
 }
 
 // MARK: - Editable Action Model & Sheet
@@ -691,50 +677,13 @@ struct EditableAction: Identifiable, Hashable {
     var isRequiredToPass: Bool
     var original: CiAction?
 
-    init(
-        name: String,
-        actionType: CiAction.ActionType,
-        platform: CiAction.Platform,
-        scheme: String,
-        destination: CiAction.Destination,
-        buildDistributionAudience: CiAction.BuildDistributionAudience,
-        isRequiredToPass: Bool
-    ) {
-        self.name = name
-        self.actionType = actionType
-        self.platform = platform
-        self.scheme = scheme
-        self.destination = destination
-        self.buildDistributionAudience = buildDistributionAudience
-        self.isRequiredToPass = isRequiredToPass
-    }
-
-    init(action: CiAction) {
-        let platform = action.platform ?? .ios
-        self.name = action.name ?? ""
-        self.actionType = action.actionType ?? .build
-        self.platform = platform
-        self.scheme = action.scheme ?? ""
-        self.destination = action.destination ?? platform.defaultDestination
-        self.buildDistributionAudience = action.buildDistributionAudience ?? .appStoreEligible
-        self.isRequiredToPass = action.isRequiredToPass ?? true
-        self.original = action
-    }
-
     var displayTitle: String {
         if !name.isEmpty { return name }
         return "\(actionType.displayName) \(platform.displayName)"
     }
 
     var subtitle: String {
-        var parts = [actionType.displayName, platform.displayName]
-        if !scheme.isEmpty {
-            parts.append(String(localized: "Workflow.Action.Scheme \(scheme)"))
-        }
-        if isRequiredToPass {
-            parts.append(String(localized: "Workflow.Action.Required"))
-        }
-        return parts.joined(separator: " · ")
+        toCiAction().summaryText
     }
 
     func toCiAction() -> CiAction {
@@ -762,6 +711,22 @@ struct EditableAction: Identifiable, Hashable {
             result.buildDistributionAudience = original.buildDistributionAudience
         }
         return result
+    }
+}
+
+extension EditableAction {
+    init(action: CiAction) {
+        let platform = action.platform ?? .ios
+        self.init(
+            name: action.name ?? "",
+            actionType: action.actionType ?? .build,
+            platform: platform,
+            scheme: action.scheme ?? "",
+            destination: action.destination ?? platform.defaultDestination,
+            buildDistributionAudience: action.buildDistributionAudience ?? .appStoreEligible,
+            isRequiredToPass: action.isRequiredToPass ?? true,
+            original: action
+        )
     }
 }
 

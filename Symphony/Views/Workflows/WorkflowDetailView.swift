@@ -182,7 +182,7 @@ struct WorkflowDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(action.name ?? action.actionType?.displayName ?? String(localized: "Build.Actions.Action"))
                                     .font(.headline)
-                                Text(actionSummary(action))
+                                Text(action.summaryText)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -309,23 +309,6 @@ struct WorkflowDetailView: View {
         if let hour = schedule.hour {
             let minute = schedule.minute ?? 0
             parts.append(String(format: "%02d:%02d %@", hour, minute, schedule.timezone ?? "UTC"))
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    private func actionSummary(_ action: CiAction) -> String {
-        var parts: [String] = []
-        if let type = action.actionType {
-            parts.append(type.displayName)
-        }
-        if let platform = action.platform {
-            parts.append(platform.displayName)
-        }
-        if let scheme = action.scheme, !scheme.isEmpty {
-            parts.append(String(localized: "Workflow.Action.Scheme \(scheme)"))
-        }
-        if action.isRequiredToPass == true {
-            parts.append(String(localized: "Workflow.Action.Required"))
         }
         return parts.joined(separator: " · ")
     }

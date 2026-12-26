@@ -51,6 +51,23 @@ nonisolated struct CiAction: Codable, Sendable, Hashable, Identifiable {
         "\(name ?? "")|\(actionType?.rawValue ?? "")|\(platform?.rawValue ?? "")|\(scheme ?? "")"
     }
 
+    var summaryText: String {
+        var parts: [String] = []
+        if let actionType {
+            parts.append(actionType.displayName)
+        }
+        if let platform {
+            parts.append(platform.displayName)
+        }
+        if let scheme, !scheme.isEmpty {
+            parts.append(String(localized: "Workflow.Action.Scheme \(scheme)"))
+        }
+        if isRequiredToPass == true {
+            parts.append(String(localized: "Workflow.Action.Required"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     nonisolated struct TestConfiguration: Codable, Sendable, Hashable {
         var kind: String?
         var testPlanName: String?
@@ -174,15 +191,18 @@ nonisolated struct CiGitPatternMatcher: Codable, Sendable, Hashable {
     static var allText: String { String(localized: "Workflow.Pattern.All") }
     static var anyText: String { String(localized: "Workflow.Pattern.Any") }
 
+    var patternsText: String {
+        (patterns ?? []).compactMap { item -> String? in
+            guard let text = item.pattern, !text.isEmpty else { return nil }
+            return item.isPrefix == true ? "\(text)*" : text
+        }.joined(separator: ", ")
+    }
+
     var summaryText: String {
         if isAllMatch == true {
             return Self.allText
         }
-        let items = (patterns ?? []).compactMap { item -> String? in
-            guard let text = item.pattern, !text.isEmpty else { return nil }
-            return item.isPrefix == true ? "\(text)*" : text
-        }
-        return items.isEmpty ? Self.anyText : items.joined(separator: ", ")
+        return patternsText.isEmpty ? Self.anyText : patternsText
     }
 }
 
