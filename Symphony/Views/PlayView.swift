@@ -161,6 +161,9 @@ struct PlayView: View {
             let client = try await client()
             let created = try JSONDecoder().decode(PlayEdit.self, from: await client.request("", method: "POST", body: Data("{}".utf8)))
             edit = created
+            Task { [package] in
+                await PlayIcons.shared.loadListing(package, client: client, edit: created.id)
+            }
             let result: Tracks = try await client.get("/\(created.id)/tracks")
             tracks = result.tracks ?? []
         } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }

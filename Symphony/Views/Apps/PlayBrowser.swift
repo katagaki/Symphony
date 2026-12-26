@@ -172,6 +172,8 @@ struct PlayAppIcon: View {
         Group {
             if demo, let name = DemoData.iconNames[app.packageName] {
                 Image(decorative: name.replacingOccurrences(of: "App.", with: "Play.")).resizable()
+            } else if !demo, let image = PlayIcons.shared.images[app.packageName] {
+                Image(uiImage: image).resizable()
             } else {
                 Text(String(app.name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.45, weight: .bold))
@@ -181,6 +183,9 @@ struct PlayAppIcon: View {
         }
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: size * 0.2, style: .circular))
+        .task(id: app.packageName) {
+            if !demo { await PlayIcons.shared.load(app.packageName) }
+        }
     }
 }
 
