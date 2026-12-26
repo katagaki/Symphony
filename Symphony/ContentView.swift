@@ -7,6 +7,20 @@
 
 import SwiftUI
 
+private enum ServiceTab: String, CaseIterable {
+    case appStore = "App Store"
+    case googlePlay = "Google Play"
+    case actions = "Actions"
+
+    var image: String {
+        switch self {
+        case .appStore: "AppStoreMark"
+        case .googlePlay: "GooglePlayMark"
+        case .actions: "GitHubActionsMark"
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -15,20 +29,30 @@ struct ContentView: View {
     @State private var path = ScreenshotScreen.current?.path ?? NavigationPath()
     @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
     @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
-
-    @State private var tab = 0
+    @State private var tab = ServiceTab.appStore
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("App Store", systemImage: "app.badge", value: 0) {
-                appleContent
-                    .id(authManager.selectedAccountID)
+            ForEach(ServiceTab.allCases, id: \.self) { service in
+                Tab(service.rawValue, image: service.image, value: service) {
+                    Group {
+                        switch service {
+                        case .appStore:
+                            appleContent
+                                .id(authManager.selectedAccountID)
+                        case .googlePlay:
+                            PlayView()
+                        case .actions:
+                            ActionsView()
+                        }
+                    }
+                    .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)
+                }
             }
-            Tab("Google Play", systemImage: "play.fill", value: 1) {
-                PlayView()
-            }
-            Tab("Actions", systemImage: "gearshape.2", value: 2) {
-                ActionsView()
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if horizontalSizeClass == .regular {
+                servicePicker
             }
         }
         .onChange(of: authManager.selectedAccountID) {
@@ -43,7 +67,7 @@ struct ContentView: View {
         }
         .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in
             guard let app, authManager.isAuthenticated else { return }
-            tab = 0
+            tab = .appStore
             if horizontalSizeClass == .regular {
                 selectedApp = app
             } else {
@@ -51,6 +75,48 @@ struct ContentView: View {
             }
             IntentNavigator.shared.pendingApp = nil
         }
+    }
+
+    private var servicePicker: some View {
+        ViewThatFits(in: .horizontal) {
+            serviceButtons(showTitles: true)
+            serviceButtons(showTitles: false)
+        }
+        .padding(3)
+        .glassEffect()
+        .padding(.vertical, 4)
+    }
+
+    private func serviceButtons(showTitles: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(ServiceTab.allCases, id: \.self) { service in
+                Button {
+                    tab = service
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(service.image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                        if showTitles { Text(service.rawValue) }
+                    }
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(tab == service ? Color.accentColor : .primary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .contentShape(Capsule())
+                    .background {
+                        if tab == service {
+                            Capsule().fill(.quaternary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(service.rawValue)
+                .accessibilityAddTraits(tab == service ? .isSelected : [])
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var appleContent: some View {
@@ -65,7 +131,6 @@ struct ContentView: View {
                 OnboardingView()
             }
         }
-
     }
 
     private var stackView: some View {
