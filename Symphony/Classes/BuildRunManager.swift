@@ -18,6 +18,7 @@ final class BuildRunManager {
     var isLoadingIssues: Bool = false
     var isLoadingSources: Bool = false
     var error: String?
+    var issuesError: String?
 
     let api: AppStoreConnectAPI?
     let isDemoMode: Bool
@@ -138,6 +139,7 @@ final class BuildRunManager {
     func loadIssues(forActionID actionID: String) async {
         isLoadingIssues = true
         issues = []
+        issuesError = nil
         if isDemoMode {
             issues = DemoData.issues(forBuildActionID: actionID)
             isLoadingIssues = false
@@ -150,7 +152,9 @@ final class BuildRunManager {
         do {
             issues = try await api.listIssues(forBuildActionID: actionID)
         } catch {
-            self.error = error.localizedDescription
+            // A cancelled load may already have been replaced by a newer one.
+            if Task.isCancelled { return }
+            issuesError = error.localizedDescription
         }
         isLoadingIssues = false
     }
@@ -240,6 +244,7 @@ final class BuildRunManager {
                 logText = "No log artifacts found for this action."
             }
         } catch {
+            if Task.isCancelled { return }
             logText = "Failed to load logs: \(error.localizedDescription)"
         }
         isLoadingLog = false

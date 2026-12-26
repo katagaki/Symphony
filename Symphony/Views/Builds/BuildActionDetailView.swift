@@ -63,13 +63,13 @@ struct BuildActionDetailView: View {
                 switch selectedTab {
                 case .issues:
                     if !didLoadIssues {
-                        didLoadIssues = true
                         await manager.loadIssues(forActionID: action.id)
+                        didLoadIssues = !Task.isCancelled && manager.issuesError == nil
                     }
                 case .log:
                     if !didLoadLog {
-                        didLoadLog = true
                         await manager.loadLog(forActionID: action.id)
+                        didLoadLog = !Task.isCancelled
                     }
                 }
             }
@@ -87,6 +87,16 @@ struct BuildActionDetailView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let error = manager.issuesError {
+            ContentUnavailableView {
+                Label("Workflows.FailedToLoad", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Shared.Retry") {
+                    Task { await manager.loadIssues(forActionID: action.id) }
+                }
+            }
         } else if manager.issues.isEmpty {
             ContentUnavailableView(
                 "Build.Issues.NoIssues",
