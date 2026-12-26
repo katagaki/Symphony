@@ -13,6 +13,7 @@ private struct Runs: Decodable {
     let workflow_runs: [Run]
     struct Run: Decodable, Identifiable {
         let id: Int
+        var workflow_id: Int? = nil
         let run_number: Int
         let display_title: String
         let status: String
@@ -27,6 +28,7 @@ struct ActionsView: View {
     @State private var name = ""
     @State private var token = ""
     @State private var workflows: [Workflows.Workflow]?
+    @State private var recent: [Int: [Runs.Run]] = [:]
     @State private var loading = false
     @State private var error: String?
 
@@ -78,7 +80,7 @@ struct ActionsView: View {
                     token = saved
                     signedIn = true
                     name = repository
-                    if name.isEmpty { await listRepositories() } else { await connect() }
+                    await listRepositories()
                 } catch { self.error = error.localizedDescription }
             }
         }
@@ -100,16 +102,9 @@ struct ActionsView: View {
             } else if authorizing != nil {
                 ProgressView()
             } else if let workflows {
-                Section(repository) {
-                    ForEach(workflows) { workflow in
-                        NavigationLink {
-                            WorkflowRuns(workflow: workflow, client: .github(repository, token: token))
-                        } label: {
-                            Label(workflow.name, systemImage: "gearshape.2")
-                        }
-                    }
-                    if workflows.isEmpty { Text("No workflows found") }
-                }
+                Text(repository).font(.headline)
+                WorkflowSections(workflows: workflows, client: .github(repository, token: token), recent: $recent)
+                if workflows.isEmpty { Text("No workflows found") }
                 Button("Change Repository") {
                     self.workflows = nil
                     Task { await listRepositories() }
@@ -119,9 +114,12 @@ struct ActionsView: View {
                     TextField("Filter repositories", text: $filter).autocorrectionDisabled()
                     ForEach(repositories.filter { filter.isEmpty || $0.full_name.localizedCaseInsensitiveContains(filter) },
                             id: \.full_name) { repo in
-                        Button(repo.full_name) {
+                        Button {
                             name = repo.full_name
                             Task { await connect() }
+                        } label: {
+                            Label(repo.full_name, systemImage: "book.closed")
+                                .foregroundStyle(.primary)
                         }
                     }
                     if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
@@ -146,6 +144,7 @@ struct ActionsView: View {
                     name = ""
                     token = ""
                     workflows = nil
+                    recent = [:]
                     repositories = []
                     filter = ""
                     signedIn = false
@@ -223,6 +222,11 @@ struct ActionsView: View {
             signedIn = true
             repository = name
             workflows = all
+            recent = [:]
+            if !all.isEmpty {
+                let result: Runs = try await client.get("/actions/runs?per_page=100")
+                recent = Dictionary(grouping: result.workflow_runs, by: { $0.workflow_id ?? -1 })
+            }
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -230,7 +234,7 @@ struct ActionsView: View {
 private struct WorkflowRuns: View {
     let workflow: Workflows.Workflow
     let client: ProviderClient?
-    @State private var runs: [Runs.Run] = []
+    @Binding var runs: [Runs.Run]
     @State private var ref = ""
     @State private var inputs = ""
     @State private var error: String?
@@ -310,24 +314,10 @@ private struct WorkflowRuns: View {
                 _ = try await client.request(path, method: "POST", body: body)
                 success = true
             }
-            guard let client else {
-                if runs.isEmpty { runs = sampleRuns }
-                return
-            }
+            guard let client else { return }
             let result: Runs = try await client.get("/actions/workflows/\(workflow.id)/runs")
             runs = result.workflow_runs
         } catch { self.error = error.localizedDescription }
-    }
-
-    private var sampleRuns: [Runs.Run] {
-        [
-            .init(id: 83, run_number: 83, display_title: workflow.name + " · main",
-                  status: "in_progress", conclusion: nil, html_url: nil),
-            .init(id: 82, run_number: 82, display_title: "Add home screen widgets",
-                  status: "completed", conclusion: "success", html_url: nil),
-            .init(id: 81, run_number: 81, display_title: "Update dependencies",
-                  status: "completed", conclusion: "failure", html_url: nil)
-        ]
     }
 
     private func simulate(_ path: String) {
@@ -345,23 +335,123 @@ private struct WorkflowRuns: View {
     }
 }
 
-struct DemoWorkflows: View {
-    let app: CiApp
+private extension Workflows.Workflow {
+    var sampleRuns: [Runs.Run] {
+        let number = id * 20 + 63
+        let titles: (String, String) = switch id {
+        case 1: ("Add home screen widgets", "Update dependencies")
+        case 2: ("Release 2.4.0", "Release 2.3.1")
+        default: ("Update setup guide", "Refresh API examples")
+        }
+        return [
+            .init(id: number, run_number: number, display_title: name + " · main",
+                  status: "in_progress", conclusion: nil, html_url: nil),
+            .init(id: number - 1, run_number: number - 1, display_title: titles.0,
+                  status: "completed", conclusion: "success", html_url: nil),
+            .init(id: number - 2, run_number: number - 2, display_title: titles.1,
+                  status: "completed", conclusion: "failure", html_url: nil)
+        ]
+    }
+}
+
+struct DemoRepositories: View {
+    @State private var filter = ""
+    @State private var history: [String: [Int: [Runs.Run]]] = [:]
+    private let workflows: [Workflows.Workflow] = [
+        .init(id: 1, name: "Build and Test", state: "active"),
+        .init(id: 2, name: "Publish to Google Play", state: "active"),
+        .init(id: 3, name: "Deploy Documentation", state: "active")
+    ]
+    private let repositories = DemoData.apps.map {
+        "yorigami/" + $0.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
+    }.sorted()
 
     var body: some View {
-        List {
-            Section(app.demoRepository) {
-                ForEach(["Build and Test", "Publish to Google Play", "Deploy Documentation"], id: \.self) { name in
-                    NavigationLink {
-                        WorkflowRuns(workflow: .init(id: 1, name: name, state: "active"), client: nil)
+        NavigationStack {
+            List {
+                Section("Repositories") {
+                    ForEach(repositories.filter { filter.isEmpty || $0.localizedCaseInsensitiveContains(filter) }, id: \.self) { repo in
+                        NavigationLink {
+                            List {
+                                WorkflowSections(
+                                    workflows: workflows,
+                                    client: nil,
+                                    recent: Binding(get: { history[repo] ?? [:] }, set: { history[repo] = $0 })
+                                )
+                            }
+                            .navigationTitle(repo)
                             .navigationSubtitle("Demo Mode")
-                    } label: {
-                        Label(name, systemImage: "gearshape.2")
+                        } label: {
+                            Label(repo, systemImage: "book.closed")
+                        }
                     }
                 }
             }
+            .searchable(text: $filter, prompt: "Filter repositories")
+            .navigationTitle("Actions")
+            .navigationSubtitle("Demo Mode")
         }
-        .navigationTitle(app.attributes.name)
-        .navigationSubtitle("Demo Mode")
+    }
+}
+
+private struct WorkflowSections: View {
+    let workflows: [Workflows.Workflow]
+    let client: ProviderClient?
+    @Binding var recent: [Int: [Runs.Run]]
+
+    private func binding(for workflow: Workflows.Workflow) -> Binding<[Runs.Run]> {
+        Binding {
+            recent[workflow.id] ?? (client == nil ? workflow.sampleRuns : [])
+        } set: {
+            recent[workflow.id] = $0
+        }
+    }
+
+    var body: some View {
+        ForEach(workflows) { workflow in
+            Section {
+                NavigationLink {
+                    if let client {
+                        WorkflowRuns(workflow: workflow, client: client, runs: binding(for: workflow))
+                    } else {
+                        WorkflowRuns(workflow: workflow, client: nil, runs: binding(for: workflow))
+                            .navigationSubtitle("Demo Mode")
+                    }
+                } label: {
+                    Label(workflow.name, systemImage: "gearshape.2").font(.headline)
+                }
+                let runs = binding(for: workflow).wrappedValue
+                ForEach(runs.prefix(3)) { run in
+                    HStack {
+                        Image(systemName: run.symbol)
+                            .foregroundStyle(run.color)
+                            .accessibilityLabel(run.conclusion ?? run.status)
+                        Text("#\(run.run_number)").foregroundStyle(.secondary)
+                        Text(run.display_title).lineLimit(2)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+}
+
+private extension Runs.Run {
+    var symbol: String {
+        switch conclusion ?? status {
+        case "success": "checkmark.circle.fill"
+        case "failure": "xmark.circle.fill"
+        case "in_progress": "arrow.triangle.2.circlepath.circle.fill"
+        default: "clock.fill"
+        }
+    }
+
+    var color: Color {
+        switch conclusion ?? status {
+        case "success": .green
+        case "failure": .red
+        case "in_progress": .blue
+        default: .secondary
+        }
     }
 }

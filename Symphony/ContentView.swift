@@ -45,9 +45,7 @@ struct ContentView: View {
                                 .id(authManager.isDemoMode)
                         case .actions:
                             if authManager.isDemoMode {
-                                DemoProjects(service: service) { app in
-                                    DemoWorkflows(app: app)
-                                }
+                                DemoRepositories()
                             } else {
                                 ActionsView()
                             }
@@ -182,47 +180,5 @@ struct ContentView: View {
         .onChange(of: authManager.selectedAccountID) {
             selectedApp = nil
         }
-    }
-}
-
-private struct DemoProjects<Destination: View>: View {
-    let service: ServiceTab
-    private var repositories: Bool { service == .actions }
-    let destination: (CiApp) -> Destination
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section(repositories ? LocalizedStringKey("Repositories") : "Apps.Title") {
-                    ForEach(DemoData.apps) { app in
-                        NavigationLink {
-                            destination(app)
-                        } label: {
-                            HStack(spacing: 12) {
-                                if let icon = DemoData.iconNames[app.attributes.bundleId] {
-                                    Image(decorative: icon)
-                                        .resizable()
-                                        .frame(width: 40, height: 40)
-                                        .clipShape(.rect(cornerRadius: 9))
-                                }
-                                VStack(alignment: .leading) {
-                                    Text(app.attributes.name)
-                                    Text(repositories ? app.demoRepository : app.attributes.bundleId)
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle(service.rawValue)
-            .navigationSubtitle("Demo Mode")
-        }
-    }
-}
-
-extension CiApp {
-    var demoRepository: String {
-        "yorigami/" + attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
     }
 }
