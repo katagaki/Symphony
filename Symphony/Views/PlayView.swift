@@ -1,3 +1,4 @@
+import GoogleSignIn
 import SwiftUI
 
 private struct PlayEdit: Decodable {
@@ -32,6 +33,7 @@ private struct Tracks: Decodable {
 struct PlayView: View {
     @AppStorage("playPackage") private var package = ""
     @State private var token = ""
+    @State private var authorization = PlayAuthorization()
     @State private var edit: PlayEdit?
     @State private var tracks: [Tracks.Track] = []
     @State private var busy = false
@@ -46,23 +48,60 @@ struct PlayView: View {
         var id: String { track.track }
     }
 
-    private var client: ProviderClient {
-        .init(base: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits", token: token)
+    private func client() async throws -> ProviderClient {
+        let credential = PlayAuthorization.configured ? try await authorization.token() : token
+        return .init(base: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits", token: credential)
     }
 
     var body: some View {
         NavigationStack {
             List {
                 if edit == nil {
-                    Section {
-                        TextField("Package name", text: $package)
-                        SecureField("OAuth access token", text: $token)
-                        Button("Load Tracks") { opening = true }
-                            .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
-                    } footer: {
-                        Text("Use a Google OAuth access token with the androidpublisher scope. The token stays in memory only.")
+                    if PlayAuthorization.configured {
+                        if let user = authorization.user {
+                            Section {
+                                Text(user.profile?.email ?? "Google Play")
+                                Button("Disconnect", role: .destructive) {
+                                    authorization.signOut()
+                                    package = ""
+                                    message = nil
+                                }
+                            }
+                            Section("Apps.Title") {
+                                ForEach(authorization.apps, id: \.packageName) { app in
+                                    Button {
+                                        package = app.packageName
+                                        opening = true
+                                    } label: {
+                                        VStack(alignment: .leading) {
+                                            Text(app.displayName ?? app.packageName)
+                                            Text(app.packageName).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                if authorization.apps.isEmpty && !authorization.loading {
+                                    Text("No accessible apps")
+                                    Button("Shared.Retry") { Task { await authorization.reload() } }
+                                }
+                            }
+                        } else {
+                            GoogleLoginButton(authorization: authorization)
+                                .frame(height: 50)
+                                .listRowBackground(Color.clear)
+                        }
+                        if authorization.loading { ProgressView() }
+                        if let error = authorization.error { Text(error).foregroundStyle(.red) }
+                    } else {
+                        Section {
+                            TextField("Package name", text: $package)
+                            SecureField("OAuth access token", text: $token)
+                            Button("Load Tracks") { opening = true }
+                                .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
+                        } footer: {
+                            Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
+                        }
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                 } else {
                     Section(package) {
                         Button("Close Edit") { Task { await close() } }
@@ -81,11 +120,14 @@ struct PlayView: View {
                     }
                 }
             }
-            .disabled(busy)
+            .disabled(busy || authorization.loading)
+            .task { await authorization.restore() }
+            .refreshable { if !busy && edit == nil { await authorization.reload() } }
             .navigationTitle("Google Play")
             .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
                 Button("Open Edit") { Task { await load() } }
             } message: {
+                Text(package)
                 Text("This replaces any uncommitted edit for this package under the same Google account.")
             }
             .alert(item: $change) { selected in
@@ -120,6 +162,7 @@ struct PlayView: View {
         defer { busy = false }
         message = nil
         do {
+            let client = try await client()
             let created = try JSONDecoder().decode(PlayEdit.self, from: await client.request("", method: "POST", body: Data("{}".utf8)))
             edit = created
             let result: Tracks = try await client.get("/\(created.id)/tracks")
@@ -131,7 +174,7 @@ struct PlayView: View {
         guard let edit else { return }
         busy = true
         message = nil
-        do { _ = try await client.request("/\(edit.id)", method: "DELETE") }
+        do { _ = try await client().request("/\(edit.id)", method: "DELETE") }
         catch { message = error.localizedDescription }
         self.edit = nil
         tracks = []
@@ -148,6 +191,7 @@ struct PlayView: View {
             tracks = []
         }
         do {
+            let client = try await client()
             var track = change.track
             let halt = track.releases?[change.index].status == "inProgress"
             track.releases?[change.index].status = halt ? "halted" : "inProgress"
