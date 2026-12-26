@@ -55,78 +55,23 @@ struct PlayView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if edit == nil {
-                    if PlayAuthorization.configured {
-                        if let user = authorization.user {
-                            Section {
-                                Text(user.profile?.email ?? "Google Play")
-                                Button("Disconnect", role: .destructive) {
-                                    authorization.signOut()
-                                    package = ""
-                                    message = nil
-                                }
-                            }
-                            Section("Apps.Title") {
-                                ForEach(authorization.apps, id: \.packageName) { app in
-                                    Button {
-                                        package = app.packageName
-                                        opening = true
-                                    } label: {
-                                        VStack(alignment: .leading) {
-                                            Text(app.displayName ?? app.packageName)
-                                            Text(app.packageName).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                if authorization.apps.isEmpty && !authorization.loading {
-                                    Text("No accessible apps")
-                                    Button("Shared.Retry") { Task { await authorization.reload() } }
-                                }
-                            }
-                        } else {
-                            SignInBanner(
-                                image: "PlayStoreLogo",
-                                title: "Google Play Console",
-                                message: "Sign in to view releases and manage staged rollouts."
-                            ) {
-                                GoogleLoginButton(authorization: authorization)
-                            }
-                        }
+            ZStack {
+                if edit == nil, PlayAuthorization.configured, authorization.user == nil {
+                    SignInBanner(
+                        image: "PlayStoreLogo",
+                        title: "Google Play Console",
+                        message: "Sign in to view releases and manage staged rollouts.",
+                        error: authorization.error
+                    ) {
+                        GoogleLoginButton(authorization: authorization)
                         if authorization.loading { ProgressView() }
-                        if let error = authorization.error { Text(error).foregroundStyle(.red) }
-                    } else {
-                        Section {
-                            TextField("Package name", text: $package)
-                            SecureField("OAuth access token", text: $token)
-                            Button("Load Tracks") { opening = true }
-                                .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
-                        } footer: {
-                            Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
-                        }
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } else {
-                    Section(package) {
-                        Button("Close Edit") { Task { await close() } }
-                        if tracks.isEmpty && !busy { Text("No tracks available") }
-                    }
-                }
-                if busy { ProgressView() }
-                if let message { Text(message) }
-                ForEach(tracks, id: \.track) { track in
-                    Section(track.track) {
-                        let releases = track.releases ?? []
-                        if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
-                        ForEach(releases.indices, id: \.self) { index in
-                            releaseRow(track, releases[index], index)
-                        }
-                    }
+                    content
                 }
             }
             .disabled(busy || authorization.loading)
             .task { await authorization.restore() }
-            .refreshable { if !busy && edit == nil { await authorization.reload() } }
             .navigationTitle("Google Play")
             .confirmationDialog("Open a publishing edit?", isPresented: $opening, titleVisibility: .visible) {
                 Button("Open Edit") { Task { await load() } }
@@ -141,6 +86,71 @@ struct PlayView: View {
                       secondaryButton: .cancel())
             }
         }
+    }
+
+    private var content: some View {
+        List {
+            if edit == nil {
+                if PlayAuthorization.configured {
+                    if let user = authorization.user {
+                        Section {
+                            Text(user.profile?.email ?? "Google Play")
+                            Button("Disconnect", role: .destructive) {
+                                authorization.signOut()
+                                package = ""
+                                message = nil
+                            }
+                        }
+                        Section("Apps.Title") {
+                            ForEach(authorization.apps, id: \.packageName) { app in
+                                Button {
+                                    package = app.packageName
+                                    opening = true
+                                } label: {
+                                    VStack(alignment: .leading) {
+                                        Text(app.displayName ?? app.packageName)
+                                        Text(app.packageName).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            if authorization.apps.isEmpty && !authorization.loading {
+                                Text("No accessible apps")
+                                Button("Shared.Retry") { Task { await authorization.reload() } }
+                            }
+                        }
+                    }
+                    if authorization.loading { ProgressView() }
+                    if let error = authorization.error { Text(error).foregroundStyle(.red) }
+                } else {
+                    Section {
+                        TextField("Package name", text: $package)
+                        SecureField("OAuth access token", text: $token)
+                        Button("Load Tracks") { opening = true }
+                            .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
+                    } footer: {
+                        Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
+                    }
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+            } else {
+                Section(package) {
+                    Button("Close Edit") { Task { await close() } }
+                    if tracks.isEmpty && !busy { Text("No tracks available") }
+                }
+            }
+            if busy { ProgressView() }
+            if let message { Text(message) }
+            ForEach(tracks, id: \.track) { track in
+                Section(track.track) {
+                    let releases = track.releases ?? []
+                    if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
+                    ForEach(releases.indices, id: \.self) { index in
+                        releaseRow(track, releases[index], index)
+                    }
+                }
+            }
+        }
+        .refreshable { if !busy && edit == nil { await authorization.reload() } }
     }
 
     private func releaseRow(_ track: Tracks.Track, _ release: Tracks.Release, _ index: Int) -> some View {

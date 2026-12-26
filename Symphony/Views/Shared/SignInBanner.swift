@@ -4,58 +4,39 @@ struct SignInBanner<Action: View>: View {
     let image: String
     let title: String
     let message: LocalizedStringKey
+    var error: String? = nil
     @ViewBuilder let action: () -> Action
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 20) {
-                logo
-                prompt(alignment: .leading)
-                    .frame(minWidth: 260, idealWidth: 300, maxWidth: .infinity, alignment: .leading)
-                action().fixedSize()
-            }
-            VStack(spacing: 16) {
-                logo
-                prompt(alignment: .center)
-                    .multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 20) {
+                Image(decorative: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 64, height: 64)
+                VStack(spacing: 8) {
+                    Text(title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text(message)
+                        .foregroundStyle(.secondary)
+                }
                 action()
+                if let error {
+                    Text(error).font(.callout).foregroundStyle(.red)
+                }
             }
+            .multilineTextAlignment(.center)
+            .padding(28)
+            .frame(maxWidth: 420)
+            .glassEffect(.regular, in: .rect(cornerRadius: 32))
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
-        .padding(24)
-        .frame(maxWidth: 800)
-        .glassEffect(.regular, in: .rect(cornerRadius: 30))
-        .background {
-            Image(image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 160, height: 100)
-                .foregroundStyle(.indigo)
-                .blur(radius: 42)
-                .opacity(0.35)
-                .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .listRowInsets(EdgeInsets())
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-    }
-
-    private var logo: some View {
-        Image(image)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 56, height: 56)
-            .foregroundStyle(.primary)
-            .accessibilityHidden(true)
-    }
-
-    private func prompt(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 6) {
-            Text(title).font(.title3.bold())
-            Text(message).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .fixedSize(horizontal: false, vertical: true)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 

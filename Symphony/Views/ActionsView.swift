@@ -42,52 +42,13 @@ struct ActionsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if let code {
-                    Section {
-                        Text(code.user_code).font(.title.monospaced()).textSelection(.enabled)
-                        Button("Copy Code and Open GitHub") {
-                            UIPasteboard.general.string = code.user_code
-                            UIApplication.shared.open(code.verification_uri)
-                        }
-                        Button(role: .cancel) { authorizing?.cancel() }
-                    } footer: {
-                        Text("Enter this code on GitHub, then return to Conductor.")
-                    }
-                } else if authorizing != nil {
-                    ProgressView()
-                } else if let workflows {
-                    Section(repository) {
-                        ForEach(workflows) { workflow in
-                            NavigationLink {
-                                WorkflowRuns(workflow: workflow, client: .github(repository, token: token))
-                            } label: {
-                                Label(workflow.name, systemImage: "gearshape.2")
-                            }
-                        }
-                        if workflows.isEmpty { Text("No workflows found") }
-                    }
-                    Button("Change Repository") {
-                        self.workflows = nil
-                        Task { await listRepositories() }
-                    }
-                } else if !token.isEmpty && signedIn {
-                    Section("Repositories") {
-                        TextField("Filter repositories", text: $filter).autocorrectionDisabled()
-                        ForEach(repositories.filter { filter.isEmpty || $0.full_name.localizedCaseInsensitiveContains(filter) },
-                                id: \.full_name) { repo in
-                            Button(repo.full_name) {
-                                name = repo.full_name
-                                Task { await connect() }
-                            }
-                        }
-                        if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
-                    }
-                } else if let auth = GitHubAuthorization.configured {
+            ZStack {
+                if code == nil, authorizing == nil, workflows == nil, !signedIn, let auth = GitHubAuthorization.configured {
                     SignInBanner(
                         image: "GitHubActionsMark",
                         title: "GitHub Actions",
-                        message: "GitHub will request full access to public and private repositories for workflows and commit comparisons."
+                        message: "GitHub will request full access to public and private repositories for workflows and commit comparisons.",
+                        error: error
                     ) {
                         Button {
                             signIn(auth)
@@ -104,30 +65,7 @@ struct ActionsView: View {
                         .buttonStyle(.plain)
                     }
                 } else {
-                    Section {
-                        TextField("owner/repository", text: $name)
-                        SecureField("GitHub access token", text: $token)
-                        Button("Connect") { Task { await connect() } }
-                            .disabled(name.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil || token.isEmpty)
-                    } footer: {
-                        Text("GitHub sign-in is not configured in this build. You can use a personal access token.")
-                    }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
-                if loading { ProgressView() }
-                if let error { Text(error).foregroundStyle(.red) }
-                if signedIn {
-                    Button("Disconnect", role: .destructive) {
-                        KeychainService.delete(for: .githubToken)
-                        repository = ""
-                        name = ""
-                        token = ""
-                        workflows = nil
-                        repositories = []
-                        filter = ""
-                        signedIn = false
-                        error = nil
-                    }
+                    content
                 }
             }
             .disabled(loading)
@@ -143,10 +81,81 @@ struct ActionsView: View {
                     if name.isEmpty { await listRepositories() } else { await connect() }
                 } catch { self.error = error.localizedDescription }
             }
-            .refreshable {
-                guard signedIn else { return }
-                if workflows != nil { await connect() } else { await listRepositories() }
+        }
+    }
+
+    private var content: some View {
+        List {
+            if let code {
+                Section {
+                    Text(code.user_code).font(.title.monospaced()).textSelection(.enabled)
+                    Button("Copy Code and Open GitHub") {
+                        UIPasteboard.general.string = code.user_code
+                        UIApplication.shared.open(code.verification_uri)
+                    }
+                    Button(role: .cancel) { authorizing?.cancel() }
+                } footer: {
+                    Text("Enter this code on GitHub, then return to Conductor.")
+                }
+            } else if authorizing != nil {
+                ProgressView()
+            } else if let workflows {
+                Section(repository) {
+                    ForEach(workflows) { workflow in
+                        NavigationLink {
+                            WorkflowRuns(workflow: workflow, client: .github(repository, token: token))
+                        } label: {
+                            Label(workflow.name, systemImage: "gearshape.2")
+                        }
+                    }
+                    if workflows.isEmpty { Text("No workflows found") }
+                }
+                Button("Change Repository") {
+                    self.workflows = nil
+                    Task { await listRepositories() }
+                }
+            } else if !token.isEmpty && signedIn {
+                Section("Repositories") {
+                    TextField("Filter repositories", text: $filter).autocorrectionDisabled()
+                    ForEach(repositories.filter { filter.isEmpty || $0.full_name.localizedCaseInsensitiveContains(filter) },
+                            id: \.full_name) { repo in
+                        Button(repo.full_name) {
+                            name = repo.full_name
+                            Task { await connect() }
+                        }
+                    }
+                    if repositories.isEmpty && !loading { Button("Shared.Retry") { Task { await listRepositories() } } }
+                }
+            } else {
+                Section {
+                    TextField("owner/repository", text: $name)
+                    SecureField("GitHub access token", text: $token)
+                    Button("Connect") { Task { await connect() } }
+                        .disabled(name.wholeMatch(of: /[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+/) == nil || token.isEmpty)
+                } footer: {
+                    Text("GitHub sign-in is not configured in this build. You can use a personal access token.")
+                }
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+            if loading { ProgressView() }
+            if let error { Text(error).foregroundStyle(.red) }
+            if signedIn {
+                Button("Disconnect", role: .destructive) {
+                    KeychainService.delete(for: .githubToken)
+                    repository = ""
+                    name = ""
+                    token = ""
+                    workflows = nil
+                    repositories = []
+                    filter = ""
+                    signedIn = false
+                    error = nil
+                }
+            }
+        }
+        .refreshable {
+            guard signedIn else { return }
+            if workflows != nil { await connect() } else { await listRepositories() }
         }
     }
 
