@@ -13,6 +13,7 @@ struct WorkflowDetailView: View {
     @State private var isTogglingEnabled = false
     @State private var showEditor = false
     @State private var error: String?
+    @State private var loadError: String?
 
     private static let isoFormatterWithFractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -61,6 +62,17 @@ struct WorkflowDetailView: View {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
+                    }
+                }
+
+                if let loadError {
+                    Section {
+                        Label(loadError, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                        Button("Shared.Retry") {
+                            Task { await loadWorkflowDetail() }
+                        }
+                        .disabled(isLoadingDetail)
                     }
                 }
 
@@ -210,7 +222,7 @@ struct WorkflowDetailView: View {
                         } label: {
                             Label("Workflow.Detail.Edit", systemImage: "pencil")
                         }
-                        .disabled(isLoadingDetail && detail == nil)
+                        .disabled(detail == nil)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -222,18 +234,12 @@ struct WorkflowDetailView: View {
         }
         .presentationDetents([.medium, .large])
         .sheet(isPresented: $showEditor) {
-            if let api {
-                let editDetail = detail ?? CiWorkflowDetail(workflow: workflow)
+            if let api, let detail {
                 WorkflowEditorView(
-                    mode: .edit(detail: editDetail),
+                    mode: .edit(detail: detail),
                     api: api,
                     onSaved: { updated in
-                        detail = CiWorkflowDetail(
-                            workflow: updated,
-                            xcodeVersion: detail?.xcodeVersion,
-                            macOsVersion: detail?.macOsVersion,
-                            repository: detail?.repository
-                        )
+                        self.detail?.workflow = updated
                         onWorkflowUpdated?(updated)
                         Task { await loadWorkflowDetail() }
                     },
@@ -258,8 +264,11 @@ struct WorkflowDetailView: View {
             let fetched = try await api.getWorkflowDetail(id: workflow.id)
             detail = fetched
             error = nil
+            loadError = nil
         } catch {
-            // Keep showing the already-rendered summary fields; surface error only if needed.
+            if !Task.isCancelled {
+                loadError = error.localizedDescription
+            }
         }
         isLoadingDetail = false
     }
