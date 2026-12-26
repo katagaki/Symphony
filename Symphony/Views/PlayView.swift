@@ -145,30 +145,14 @@ struct PlayView: View {
                     let releases = track.releases ?? []
                     if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
                     ForEach(releases.indices, id: \.self) { index in
-                        releaseRow(track, releases[index], index)
+                        ReleaseRow(release: releases[index]) { action in
+                            change = Change(track: track, index: index, action: action)
+                        }
                     }
                 }
             }
         }
         .refreshable { if !busy && edit == nil { await authorization.reload() } }
-    }
-
-    private func releaseRow(_ track: Tracks.Track, _ release: Tracks.Release, _ index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(release.name ?? (release.versionCodes ?? []).joined(separator: ", ")).font(.headline)
-            Text(release.status).foregroundStyle(.secondary)
-            if let fraction = release.userFraction {
-                ProgressView(value: fraction) { Text(fraction, format: .percent) }
-                if release.status == "inProgress" || release.status == "halted" {
-                    let action = release.status == "inProgress" ? String(localized: "Halt Rollout") : String(localized: "Resume Rollout")
-                    Button(action) { change = Change(track: track, index: index, action: action) }
-                        .buttonStyle(.borderless)
-                }
-            }
-            ForEach(release.releaseNotes ?? [], id: \.language) { note in
-                DisclosureGroup(note.language) { Text(note.text ?? "") }
-            }
-        }
     }
 
     private func load() async {
@@ -214,5 +198,57 @@ struct PlayView: View {
             _ = try await client.request("/\(edit.id):commit", method: "POST")
             message = String(localized: "Change committed. Reload tracks to check the release.")
         } catch { message = error.localizedDescription }
+    }
+}
+
+private struct ReleaseRow: View {
+    let release: Tracks.Release
+    let toggle: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(release.name ?? (release.versionCodes ?? []).joined(separator: ", ")).font(.headline)
+            Text(release.status).foregroundStyle(.secondary)
+            if let fraction = release.userFraction {
+                ProgressView(value: fraction) { Text(fraction, format: .percent) }
+                if release.status == "inProgress" || release.status == "halted" {
+                    let action = release.status == "inProgress" ? String(localized: "Halt Rollout") : String(localized: "Resume Rollout")
+                    Button(action) { toggle(action) }
+                        .buttonStyle(.borderless)
+                }
+            }
+            ForEach(release.releaseNotes ?? [], id: \.language) { note in
+                DisclosureGroup(note.language) { Text(note.text ?? "") }
+            }
+        }
+    }
+}
+
+struct DemoPlayTracks: View {
+    let app: CiApp
+    @State private var halted = false
+
+    var body: some View {
+        List {
+            Section("production") {
+                ReleaseRow(release: .init(
+                    name: "2.4.0 (124)", versionCodes: ["124"],
+                    status: halted ? "halted" : "inProgress", userFraction: 0.35,
+                    releaseNotes: [
+                        .init(language: "en-US", text: "New widgets and faster launch times for \(app.attributes.name)."),
+                        .init(language: "ja-JP", text: "ウィジェットを追加し、起動時間を短縮しました。")
+                    ], countryTargeting: nil, inAppUpdatePriority: nil
+                )) { _ in halted.toggle() }
+            }
+            Section("beta") {
+                ReleaseRow(release: .init(
+                    name: "2.5.0 (130)", versionCodes: ["130"], status: "completed", userFraction: nil,
+                    releaseNotes: [.init(language: "en-US", text: "Preview the new settings screen.")],
+                    countryTargeting: nil, inAppUpdatePriority: nil
+                )) { _ in }
+            }
+        }
+        .navigationTitle(app.attributes.name)
+        .navigationSubtitle("Demo Mode")
     }
 }

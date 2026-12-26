@@ -127,6 +127,14 @@ final class AuthenticationManager {
     }
 
     func signOut() {
+        if isDemoMode {
+            isDemoMode = false
+            accounts = []
+            selectedAccountID = nil
+            api = nil
+            loadFromKeychain()
+            return
+        }
         KeychainService.deleteAll()
         AppListCache.shared.clearAll()
         WorkflowCache.shared.clearAll()

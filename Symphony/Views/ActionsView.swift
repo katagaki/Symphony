@@ -17,7 +17,7 @@ private struct Runs: Decodable {
         let display_title: String
         let status: String
         let conclusion: String?
-        let html_url: URL
+        let html_url: URL?
     }
 }
 
@@ -229,7 +229,7 @@ struct ActionsView: View {
 
 private struct WorkflowRuns: View {
     let workflow: Workflows.Workflow
-    let client: ProviderClient
+    let client: ProviderClient?
     @State private var runs: [Runs.Run] = []
     @State private var ref = ""
     @State private var inputs = ""
@@ -257,7 +257,12 @@ private struct WorkflowRuns: View {
             Section("Recent Runs") {
                 ForEach(runs) { run in
                     VStack(alignment: .leading) {
-                        Link("#\(run.run_number)  \(run.display_title)", destination: run.html_url)
+                        let title = "#\(run.run_number)  \(run.display_title)"
+                        if let url = run.html_url {
+                            Link(title, destination: url)
+                        } else {
+                            Text(title)
+                        }
                         HStack {
                             Text(run.conclusion ?? run.status).foregroundStyle(.secondary)
                             Spacer()
@@ -297,11 +302,66 @@ private struct WorkflowRuns: View {
                     guard let object = values as? [String: Any] else { throw CocoaError(.propertyListReadCorrupt) }
                     body = try JSONSerialization.data(withJSONObject: ["ref": ref, "inputs": object])
                 }
+                guard let client else {
+                    simulate(path)
+                    success = true
+                    return
+                }
                 _ = try await client.request(path, method: "POST", body: body)
                 success = true
+            }
+            guard let client else {
+                if runs.isEmpty { runs = sampleRuns }
+                return
             }
             let result: Runs = try await client.get("/actions/workflows/\(workflow.id)/runs")
             runs = result.workflow_runs
         } catch { self.error = error.localizedDescription }
+    }
+
+    private var sampleRuns: [Runs.Run] {
+        [
+            .init(id: 83, run_number: 83, display_title: workflow.name + " · main",
+                  status: "in_progress", conclusion: nil, html_url: nil),
+            .init(id: 82, run_number: 82, display_title: "Add home screen widgets",
+                  status: "completed", conclusion: "success", html_url: nil),
+            .init(id: 81, run_number: 81, display_title: "Update dependencies",
+                  status: "completed", conclusion: "failure", html_url: nil)
+        ]
+    }
+
+    private func simulate(_ path: String) {
+        if path.hasSuffix("/dispatches") {
+            let id = (runs.first?.run_number ?? 0) + 1
+            runs.insert(.init(id: id, run_number: id, display_title: workflow.name + " · " + ref,
+                              status: "queued", conclusion: nil, html_url: nil), at: 0)
+        } else if let index = runs.firstIndex(where: { path.hasPrefix("/actions/runs/\($0.id)/") }) {
+            let run = runs[index]
+            let cancel = path.hasSuffix("/cancel")
+            runs[index] = .init(id: run.id, run_number: run.run_number, display_title: run.display_title,
+                                status: cancel ? "completed" : "queued",
+                                conclusion: cancel ? "cancelled" : nil, html_url: nil)
+        }
+    }
+}
+
+struct DemoWorkflows: View {
+    let app: CiApp
+
+    var body: some View {
+        List {
+            Section(app.demoRepository) {
+                ForEach(["Build and Test", "Publish to Google Play", "Deploy Documentation"], id: \.self) { name in
+                    NavigationLink {
+                        WorkflowRuns(workflow: .init(id: 1, name: name, state: "active"), client: nil)
+                            .navigationSubtitle("Demo Mode")
+                    } label: {
+                        Label(name, systemImage: "gearshape.2")
+                    }
+                }
+            }
+        }
+        .navigationTitle(app.attributes.name)
+        .navigationSubtitle("Demo Mode")
     }
 }
