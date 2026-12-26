@@ -5,15 +5,7 @@ nonisolated struct CiBuildRun: Codable, Identifiable, Sendable, Hashable {
     let attributes: Attributes
     let relationships: Relationships?
 
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
-
-    static func == (lhs: CiBuildRun, rhs: CiBuildRun) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    nonisolated struct Attributes: Codable, Sendable {
+    nonisolated struct Attributes: Codable, Sendable, Hashable {
         let number: Int?
         let createdDate: String?
         let startedDate: String?
@@ -24,21 +16,20 @@ nonisolated struct CiBuildRun: Codable, Identifiable, Sendable, Hashable {
         let isPullRequestBuild: Bool?
     }
 
-    nonisolated struct SourceCommit: Codable, Sendable {
+    nonisolated struct SourceCommit: Codable, Sendable, Hashable {
         let commitSha: String?
         let message: String?
         let author: Author?
 
-        nonisolated struct Author: Codable, Sendable {
+        nonisolated struct Author: Codable, Sendable, Hashable {
             let displayName: String?
         }
     }
 
-    nonisolated struct Relationships: Codable, Sendable {
-        let workflow: ResourceRelationship?
+    nonisolated struct Relationships: Codable, Sendable, Hashable {
         let sourceBranchOrTag: ResourceRelationship?
 
-        nonisolated struct ResourceRelationship: Codable, Sendable {
+        nonisolated struct ResourceRelationship: Codable, Sendable, Hashable {
             let data: APIResourceIdentifier?
         }
     }
