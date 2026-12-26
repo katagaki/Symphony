@@ -157,6 +157,7 @@ final class AuthenticationManager {
         AppListCache.shared.clearAll()
         WorkflowCache.shared.clearAll()
         LatestBuildCache.shared.clearAll()
+        AppIconCache.shared.clearAll()
         keychainError = nil
         accounts = []
         selectedAccountID = nil
