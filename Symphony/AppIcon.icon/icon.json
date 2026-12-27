@@ -1,70 +1,62 @@
 {
   "fill": {
-    "automatic-gradient": "srgb:0.00000,0.68400,0.38900,1.00000"
+    "automatic-gradient": "extended-srgb:0.26275,0.30196,0.38039,1"
   },
   "groups": [
     {
+      "name": "Face",
       "layers": [
         {
-          "image-name": "Overture.svg",
-          "name": "Overture"
+          "image-name": "Face.svg",
+          "glass": true,
+          "name": "Face",
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1,1,1,1"
+              }
+            }
+          ]
         }
       ],
+      "specular": true,
+      "blur-material": 0.6,
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.45
+        "opacity": 0.46
       },
       "translucency": {
         "enabled": true,
-        "value": 0.5
+        "value": 0.45
       }
     },
     {
+      "name": "Anvil",
       "layers": [
         {
-          "image-name": "Overture II.svg",
-          "name": "Overture II"
+          "image-name": "Anvil.svg",
+          "glass": true,
+          "name": "Anvil",
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.70588,0.77647,0.90980,0.7208"
+              }
+            }
+          ]
         }
       ],
+      "specular": true,
+      "blur-material": 0.12,
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.45
+        "opacity": 0.46
       },
       "translucency": {
         "enabled": true,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "Overture III.svg",
-          "name": "Overture III"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.45
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "Play.svg",
-          "name": "Play"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.45
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.25
+        "value": 0.45
       }
     }
   ],

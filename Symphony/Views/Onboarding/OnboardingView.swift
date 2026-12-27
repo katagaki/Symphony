@@ -3,34 +3,17 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @State private var draft = APIKeyDraft()
-    @State private var ringRotation: Double = 0
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        ZStack {
-                            Image("OvertureRing")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                                .rotationEffect(.degrees(ringRotation))
-                                .onAppear {
-                                    withAnimation(
-                                        .linear(duration: 30)
-                                        .repeatForever(autoreverses: false)
-                                    ) {
-                                        ringRotation = 360
-                                    }
-                                }
-                            Image("OverturePlay")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                        }
+                        Image(decorative: "ForgeAnvil")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 128, height: 128)
+                            .foregroundStyle(.tint)
                         Text("Onboarding.Description")
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
