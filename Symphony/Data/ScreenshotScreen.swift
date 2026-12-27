@@ -26,23 +26,13 @@ enum ScreenshotScreen: String {
         DemoData.apps.first(where: { $0.id == "demo-app-sirius" })
     }
 
-    /// The navigation path the stack opens on.
-    var path: NavigationPath {
-        var path = NavigationPath()
-        if self == .builds, let app {
-            path.append(app)
-        }
-        return path
-    }
-
-    /// The navigation path the split view's detail column opens on. The builds already show
-    /// beside the list, so this goes one further, into a build.
-    var detailPath: NavigationPath {
-        var path = NavigationPath()
-        if self == .builds, let app,
+    func appPath(regular: Bool) -> [AppDestination] {
+        guard let app, regular || self == .builds else { return [] }
+        var path: [AppDestination] = [.app(app)]
+        if regular && self == .builds,
            let buildRun = DemoData.buildRuns(forWorkflowID: "\(app.id)-workflow-ios")
                .first(where: { $0.attributes.completionStatus == .succeeded }) {
-            path.append(BuildRunRoute(app: app, buildRun: buildRun))
+            path.append(.build(BuildRunRoute(app: app, buildRun: buildRun)))
         }
         return path
     }

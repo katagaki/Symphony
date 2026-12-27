@@ -39,7 +39,7 @@ struct StorePlatformBar: ViewModifier {
 struct ReleasesView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
-    @State private var platforms = StorePlatforms()
+    @Binding var platforms: StorePlatforms
     @State private var demoNotes: [String: [StoreNotes]] = [:]
     @State private var versions: [StoreVersion] = []
     @State private var error: String?

@@ -29,11 +29,32 @@ enum SidebarItem: Hashable {
     case repository(String)
 }
 
+enum AppDestination: Hashable {
+    case app(CiApp)
+    case releases(CiApp)
+    case build(BuildRunRoute)
+}
+
 private struct ServiceNavigation {
     var tab = ServiceTab.appStore
-    var app: CiApp? = ScreenshotScreen.current?.app
+    var path: [AppDestination] = []
+    var platforms = StorePlatforms()
     var playApp: PlayApp?
     var repositories: [String] = []
+
+    var app: CiApp? {
+        guard case .app(let app) = path.first else { return nil }
+        return app
+    }
+
+    // The sidebar already represents the first element of the compact navigation path.
+    var detailPath: [AppDestination] {
+        get { tab == .appStore ? Array(path.dropFirst()) : [] }
+        set {
+            guard tab == .appStore, let app else { return }
+            path = [.app(app)] + newValue
+        }
+    }
 
     var selection: SidebarItem? {
         get {
@@ -47,7 +68,7 @@ private struct ServiceNavigation {
             switch newValue {
             case .app(let app):
                 tab = .appStore
-                self.app = app
+                path = [.app(app)]
             case .play(let app):
                 tab = .googlePlay
                 playApp = app
@@ -67,8 +88,6 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var namespace
     @State private var navigation = ServiceNavigation()
-    @State private var path = ScreenshotScreen.current?.path ?? NavigationPath()
-    @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
     @State private var showAccounts = ScreenshotScreen.current == .accounts
     @State private var apps: AppsManager?
     @State private var play = PlayAuthorization()
@@ -97,17 +116,17 @@ struct ContentView: View {
         .onChange(of: authManager.isDemoMode, initial: true) { previous, demo in
             gitHub.restore(demo: demo)
             if previous != demo {
-                navigation = ServiceNavigation(app: nil)
-                path = NavigationPath()
-                detailPath = NavigationPath()
+                navigation = ServiceNavigation()
             }
         }
         .task(id: gitHub.signedIn && !gitHub.demo) {
             await gitHub.reload()
         }
         .onChange(of: authManager.selectedAccountID) {
-            navigation.app = nil
-            path = NavigationPath()
+            navigation.path = []
+        }
+        .onChange(of: navigation.app) {
+            navigation.platforms = StorePlatforms()
         }
         .onChange(of: play.signedIn) {
             if !play.signedIn { navigation.playApp = nil }
@@ -118,19 +137,16 @@ struct ContentView: View {
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active { authManager.reloadAccountsIfNeeded() }
         }
-        .onChange(of: horizontalSizeClass) {
-            if let package = publishing.app {
-                navigation.selection = .play(package)
-            }
-            if horizontalSizeClass == .compact {
-                path = navigation.app.map { NavigationPath([$0]) } ?? NavigationPath()
+        .onChange(of: horizontalSizeClass, initial: true) { previous, size in
+            if previous == size, let screen = ScreenshotScreen.current {
+                navigation.path = screen.appPath(regular: size == .regular)
+            } else if let app = publishing.app {
+                navigation.selection = .play(app)
             }
         }
         .onChange(of: pendingApp, initial: true) { _, app in
             guard let app else { return }
             navigation.selection = .app(app)
-            path = NavigationPath([app])
-            detailPath = NavigationPath()
             IntentNavigator.shared.pendingApp = nil
         }
     }
@@ -178,19 +194,21 @@ struct ContentView: View {
     }
 
     private var stackView: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: $navigation.path) {
             AppsListView(namespace: namespace, appsManager: apps)
-                .navigationDestination(for: CiApp.self) { app in
-                    WorkflowsView(app: app)
-                        .onAppear { navigation.app = app }
-                        .navigationTransition(.zoom(sourceID: app.id, in: namespace))
-                }
-                .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
-                }
+                .navigationDestination(for: AppDestination.self, destination: destination)
         }
-        .onChange(of: path.count) {
-            if path.isEmpty { navigation.app = nil }
+    }
+
+    @ViewBuilder private func destination(_ route: AppDestination) -> some View {
+        switch route {
+        case .app(let app):
+            WorkflowsView(app: app)
+                .navigationTransition(.zoom(sourceID: app.id, in: namespace))
+        case .releases(let app):
+            ReleasesView(app: app, platforms: $navigation.platforms)
+        case .build(let route):
+            BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
         }
     }
 
@@ -199,16 +217,13 @@ struct ContentView: View {
             ServiceSidebar(apps: apps, selection: $navigation.selection)
                 .disabled(publishing.locked)
         } detail: {
-            NavigationStack(path: $detailPath) {
+            NavigationStack(path: $navigation.detailPath) {
                 detail
-                    .navigationDestination(for: BuildRunRoute.self) { route in
-                        BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
-                    }
+                    .navigationDestination(for: AppDestination.self, destination: destination)
             }
             .id(navigation.selection)
         }
         .navigationSplitViewStyle(.balanced)
-        .onChange(of: navigation.selection) { detailPath = NavigationPath() }
     }
 
     @ViewBuilder private var detail: some View {

@@ -160,7 +160,7 @@ struct AppsListView: View {
 
     private func appsList(manager: AppsManager) -> some View {
         List(filteredAndSortedApps) { app in
-            NavigationLink(value: app) {
+            NavigationLink(value: AppDestination.app(app)) {
                 AppRowView(
                     app: app,
                     latestBuild: manager.latestBuildByApp[app.id],
@@ -184,7 +184,7 @@ struct AppsListView: View {
                 spacing: 16
             ) {
                 ForEach(filteredAndSortedApps) { app in
-                    NavigationLink(value: app) {
+                    NavigationLink(value: AppDestination.app(app)) {
                         VStack(spacing: 8) {
                             AppIconView(app: app, forceRefresh: forceRefreshIcons)
                                 .frame(width: 60, height: 60)
