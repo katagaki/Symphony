@@ -7,6 +7,18 @@ nonisolated struct StoreVersion: Decodable, Identifiable, Sendable {
     var relationships: Relationships? = nil
     struct Relationships: Decodable, Sendable { let build: APIRelationship? }
 
+    enum Stage {
+        case upcoming, current, past
+    }
+
+    var stage: Stage {
+        switch attributes.appVersionState {
+        case "READY_FOR_DISTRIBUTION": .current
+        case "REPLACED_WITH_NEW_VERSION": .past
+        default: .upcoming
+        }
+    }
+
     var editable: Bool {
         ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "INVALID_BINARY", "REJECTED", "METADATA_REJECTED"].contains(attributes.appVersionState ?? "")
     }

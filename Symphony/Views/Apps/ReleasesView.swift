@@ -12,6 +12,7 @@ struct ReleasesView: View {
     @State private var loading = true
 
     var body: some View {
+        let groups = Dictionary(grouping: $versions, by: \.wrappedValue.stage)
         List {
             Section(app.attributes.name) {
                 NavigationLink {
@@ -24,18 +25,15 @@ struct ReleasesView: View {
                     .disabled(loading || error != nil)
                 if loading { ProgressView() }
                 if let error { Text(error).foregroundStyle(.red) }
-                ForEach($versions) { $version in
-                    NavigationLink {
-                        VersionNotes(app: app, version: $version, builds: builds, buildError: buildError,
-                                     demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(version))
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text("\(platformName(version.attributes.platform))  \(version.attributes.versionString)")
-                            version.stateLabel
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+            }
+            if let upcoming = groups[.upcoming] {
+                versionSection(upcoming, title: upcoming.count == 1 ? "Upcoming Version" : "Upcoming Versions")
+            }
+            if let current = groups[.current] {
+                versionSection(current, title: current.count == 1 ? "Current Version" : "Current Versions")
+            }
+            if let past = groups[.past] {
+                versionSection(past, title: "Past Versions")
             }
         }
         .navigationTitle("Releases")
@@ -46,10 +44,33 @@ struct ReleasesView: View {
         }
     }
 
+    private func versionSection(_ items: [Binding<StoreVersion>], title: LocalizedStringKey) -> some View {
+        Section(title) {
+            ForEach(items) { $version in
+                NavigationLink {
+                    VersionNotes(app: app, version: $version, builds: builds, buildError: buildError,
+                                 demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(version))
+                } label: {
+                    let platform = platformName(version.attributes.platform)
+                    let name = Text(verbatim: "\(platform) \(version.attributes.versionString)")
+                    if version.stage == .past {
+                        name.accessibilityValue(version.stateLabel)
+                    } else {
+                        VStack(alignment: .leading, spacing: 4) {
+                            name.font(.headline)
+                            version.stateLabel
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func hasPreviousRelease(_ version: StoreVersion) -> Bool {
         versions.contains { other in
             other.id != version.id && other.attributes.platform == version.attributes.platform &&
-            ["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION"].contains(other.attributes.appVersionState ?? "")
+            other.stage != .upcoming
         }
     }
 
@@ -79,11 +100,17 @@ struct ReleasesView: View {
         error = nil
         if auth.isDemoMode {
             if versions.isEmpty {
-                versions = [.init(id: "demo", attributes: .init(platform: "IOS", versionString: "1.2",
-                                                                appVersionState: "PREPARE_FOR_SUBMISSION")),
-                            .init(id: "approved", attributes: .init(platform: "IOS", versionString: "1.1",
-                                appVersionState: "PENDING_DEVELOPER_RELEASE", releaseType: "MANUAL"),
-                                relationships: .init(build: .init(data: .init(type: "builds", id: "42"))))]
+                versions = [
+                    .init(id: "demo", attributes: .init(platform: "IOS", versionString: "1.2",
+                        appVersionState: "PREPARE_FOR_SUBMISSION")),
+                    .init(id: "approved", attributes: .init(platform: "IOS", versionString: "1.1",
+                        appVersionState: "PENDING_DEVELOPER_RELEASE", releaseType: "MANUAL"),
+                        relationships: .init(build: .init(data: .init(type: "builds", id: "42")))),
+                    .init(id: "current", attributes: .init(platform: "IOS", versionString: "1.0.1",
+                        appVersionState: "READY_FOR_DISTRIBUTION")),
+                    .init(id: "past", attributes: .init(platform: "IOS", versionString: "1.0",
+                        appVersionState: "REPLACED_WITH_NEW_VERSION"))
+                ]
             }
         } else {
             do { versions = try await auth.api?.versions(appID: app.id) ?? [] }
