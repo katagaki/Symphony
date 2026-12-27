@@ -231,48 +231,48 @@
         }
       }
     },
-    "This removes all iOS accounts from this device." : {
+    "This removes all %@ accounts from this device." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle iOS-Accounts werden von diesem Gerät entfernt."
+            "value" : "Alle %@-Accounts werden von diesem Gerät entfernt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se eliminarán todas las cuentas de iOS de este dispositivo."
+            "value" : "Se eliminarán todas las cuentas de %@ de este dispositivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tous les comptes iOS seront supprimés de cet appareil."
+            "value" : "Tous les comptes %@ seront supprimés de cet appareil."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このデバイスからすべてのiOSアカウントが削除されます。"
+            "value" : "このデバイスからすべての%@アカウントが削除されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 기기에서 모든 iOS 계정이 삭제됩니다."
+            "value" : "이 기기에서 모든 %@ 계정이 삭제됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这会从此设备移除所有 iOS 账户。"
+            "value" : "这会从此设备移除所有 %@ 账户。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這會從此裝置移除所有 iOS 帳號。"
+            "value" : "這會從此裝置移除所有 %@ 帳號。"
           }
         }
       }

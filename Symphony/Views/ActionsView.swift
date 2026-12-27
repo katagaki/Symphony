@@ -23,10 +23,13 @@ struct ActionsView: View {
                 ToolbarItem(placement: .topBarLeading) { AccountsButton() }
             }
         }
-        .onChange(of: account.signedIn) {
-            filter = ""
-            path = []
-        }
+        .onChange(of: account.signedIn) { reset() }
+        .onChange(of: account.selectedID) { reset() }
+    }
+
+    private func reset() {
+        filter = ""
+        path = []
     }
 
     private var repositoryList: some View {
@@ -79,7 +82,7 @@ struct RepositoryView: View {
     var body: some View {
         RepositoryWorkflows(
             name: name,
-            client: account.demo ? nil : .github(name),
+            client: account.demo ? nil : account.client(name),
             recent: Binding(get: { account.history[name] ?? [:] }, set: { account.history[name] = $0 })
         )
     }

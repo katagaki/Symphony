@@ -77,7 +77,7 @@ private struct SignInSheet: View {
                     }
                 }
             }
-            .onChange(of: service == .googlePlay ? play.signedIn : gitHub.signedIn) {
+            .onChange(of: service == .googlePlay ? play.selectedID : gitHub.selectedID) {
                 dismiss()
             }
         }

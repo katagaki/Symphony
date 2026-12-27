@@ -4,13 +4,15 @@ import Security
 nonisolated enum KeychainService {
     private static let serviceName = "com.tsubuzaki.Symphony"
 
-    enum Key: String, CaseIterable {
+    enum Key: String {
         case issuerID = "issuer_id"
         case keyID = "key_id"
         case privateKey = "private_key"
         case githubToken = "github_token"
         case accounts = "accounts"
         case selectedAccount = "selected_account"
+        case githubAccounts = "github_accounts"
+        case playAccounts = "play_accounts"
     }
 
     static let legacyKeys: [Key] = [.issuerID, .keyID, .privateKey]
@@ -18,17 +20,21 @@ nonisolated enum KeychainService {
     nonisolated static func save(_ value: String, for key: Key) throws {
         guard let data = value.data(using: .utf8) else { return }
 
-        delete(for: key)
-
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
-            kSecAttrAccount as String: key.rawValue,
+            kSecAttrAccount as String: key.rawValue
+        ]
+        let values: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
 
-        let status = SecItemAdd(query as CFDictionary, nil)
+        // Updating in place keeps the stored accounts if the write fails.
+        var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(values) { _, value in value } as CFDictionary, nil)
+        }
         guard status == errSecSuccess else {
             throw KeychainError.saveFailed(status)
         }
@@ -64,8 +70,17 @@ nonisolated enum KeychainService {
         SecItemDelete(query as CFDictionary)
     }
 
-    nonisolated static func deleteAll() {
-        for key in Key.allCases where key != .githubToken {
+    nonisolated static func save(_ value: some Encodable, for key: Key) throws {
+        try save(String(decoding: JSONEncoder().encode(value), as: UTF8.self), for: key)
+    }
+
+    nonisolated static func load<T: Decodable>(_ type: T.Type, for key: Key) throws -> T? {
+        guard let string = try load(for: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: Data(string.utf8))
+    }
+
+    nonisolated static func deleteAppStoreAccounts() {
+        for key in legacyKeys + [.accounts, .selectedAccount] {
             delete(for: key)
         }
     }

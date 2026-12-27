@@ -135,7 +135,7 @@ final class AuthenticationManager {
             loadFromKeychain()
             return
         }
-        KeychainService.deleteAll()
+        KeychainService.deleteAppStoreAccounts()
         AppListCache.shared.clearAll()
         WorkflowCache.shared.clearAll()
         LatestBuildCache.shared.clearAll()

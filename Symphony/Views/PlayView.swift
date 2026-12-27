@@ -32,6 +32,7 @@ struct Tracks: Decodable {
 @Observable
 final class PlayPublishingSession {
     var app: PlayApp?
+    var account: PlayAccount?
     var edit: PlayEdit?
     var tracks: [Tracks.Track] = []
     var busy = false
@@ -40,6 +41,7 @@ final class PlayPublishingSession {
 
     func endEdit() {
         app = nil
+        account = nil
         edit = nil
         tracks = []
         busy = false
@@ -92,7 +94,8 @@ struct PlayDetailView: View {
     private var package: String { app.packageName }
 
     private func client() async throws -> ProviderClient {
-        let credential = try await authorization.token()
+        guard let account = session.account else { throw URLError(.userAuthenticationRequired) }
+        let credential = try await account.token()
         let base = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits"
         return .init(base: base, token: credential)
     }
@@ -184,10 +187,11 @@ struct PlayDetailView: View {
     private func load() async {
         guard !session.locked else { return }
         session.app = app
+        session.account = authorization.selected
         session.busy = true
         defer {
             session.busy = false
-            if session.edit == nil { session.app = nil }
+            if session.edit == nil { session.endEdit() }
         }
         session.message = nil
         do {

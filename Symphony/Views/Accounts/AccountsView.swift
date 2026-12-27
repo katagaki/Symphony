@@ -5,6 +5,7 @@ struct AccountsView: View {
     @Environment(PlayAuthorization.self) private var play
     @Environment(GitHubAccount.self) private var gitHub
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.signInService) private var signInService
     @AppStorage("confirmPlayEdit") private var confirmEdit = true
     @AppStorage("playPackage") private var package = ""
     @State private var showAddAccount = false
@@ -26,33 +27,22 @@ struct AccountsView: View {
                     }
                 }
                 Section {
-                    if authManager.isDemoMode {
-                        Text("Demo Mode")
-                    } else if play.signedIn {
-                        Text(play.accountName)
-                        Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                        signOutButton(.googlePlay).disabled(play.loading)
-                    } else if play.loading {
-                        ProgressView()
-                    } else {
-                        SignInLink(service: .googlePlay).labelStyle(.titleOnly)
-                    }
+                    playAccounts
                 } header: {
                     ServiceLabel(service: .googlePlay)
+                } footer: {
+                    if !authManager.isDemoMode && !play.accounts.isEmpty {
+                        Text("Accounts.Footer")
+                    }
                 }
                 Section {
-                    if authManager.isDemoMode {
-                        Text("Demo Mode")
-                    } else if gitHub.signedIn {
-                        Text(gitHub.login.map { "@" + $0 } ?? "GitHub")
-                        signOutButton(.actions).disabled(gitHub.loading)
-                    } else if gitHub.restoring {
-                        ProgressView()
-                    } else {
-                        SignInLink(service: .actions).labelStyle(.titleOnly)
-                    }
+                    gitHubAccounts
                 } header: {
                     ServiceLabel(service: .actions)
+                } footer: {
+                    if !authManager.isDemoMode && !gitHub.accounts.isEmpty {
+                        Text("Accounts.Footer")
+                    }
                 }
                 if authManager.isDemoMode {
                     Section {
@@ -94,28 +84,25 @@ struct AccountsView: View {
                 Text("Demo Mode")
             } else {
                 ForEach(authManager.accounts) { account in
-                    accountLabel(account)
+                    accountLabel(account.name, detail: account.keyID,
+                                 selected: account.id == authManager.selectedAccount?.id)
                 }
             }
         } else if authManager.accounts.isEmpty {
             SignInLink(service: .appStore).labelStyle(.titleOnly)
         } else {
             ForEach(authManager.accounts) { account in
-                Button {
+                accountButton(account.name, detail: account.keyID, selected: account.id == authManager.selectedAccount?.id) {
                     authManager.selectAccount(account)
-                } label: {
-                    accountLabel(account)
-                }
-                .tint(.primary)
-                .swipeActions { deleteButton(account) }
-                .contextMenu {
+                } delete: {
+                    authManager.deleteAccount(account)
+                } menu: {
                     Button {
                         renameText = account.name
                         accountToRename = account
                     } label: {
                         Label("Accounts.Rename", systemImage: "pencil")
                     }
-                    deleteButton(account)
                 }
             }
             Button("Accounts.Add", systemImage: "plus") { showAddAccount = true }
@@ -124,23 +111,95 @@ struct AccountsView: View {
         }
     }
 
-    private func accountLabel(_ account: Account) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(account.name).font(.headline)
-                Text(account.keyID).font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder private var playAccounts: some View {
+        if authManager.isDemoMode {
+            Text("Demo Mode")
+        } else if play.accounts.isEmpty {
+            if play.loading {
+                ProgressView()
+            } else {
+                SignInLink(service: .googlePlay).labelStyle(.titleOnly)
             }
-            Spacer()
-            if account.id == authManager.selectedAccount?.id {
-                Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
+        } else {
+            ForEach(play.accounts) { account in
+                accountButton(account.name, detail: account.detail, selected: account.id == play.selectedID) {
+                    play.select(account)
+                } delete: {
+                    play.remove(account)
+                    if play.accounts.isEmpty { resetPlayPreferences() }
+                }
             }
+            addButton(.googlePlay)
+            Toggle("Confirm Before Editing", isOn: $confirmEdit)
+            signOutButton(.googlePlay).disabled(play.loading)
         }
     }
 
-    private func deleteButton(_ account: Account) -> some View {
-        Button(role: .destructive) {
-            authManager.deleteAccount(account)
-        } label: {
+    @ViewBuilder private var gitHubAccounts: some View {
+        if authManager.isDemoMode {
+            Text("Demo Mode")
+        } else if gitHub.accounts.isEmpty {
+            if gitHub.restoring {
+                ProgressView()
+            } else {
+                SignInLink(service: .actions).labelStyle(.titleOnly)
+            }
+        } else {
+            ForEach(gitHub.accounts) { account in
+                accountButton(account.login.map { "@" + $0 } ?? "GitHub", detail: account.expired ? account.error : nil,
+                              selected: account.id == gitHub.selectedID) {
+                    gitHub.select(account)
+                } delete: {
+                    gitHub.remove(account)
+                }
+            }
+            addButton(.actions)
+            signOutButton(.actions).disabled(gitHub.loading)
+        }
+    }
+
+    private func resetPlayPreferences() {
+        confirmEdit = true
+        package = ""
+    }
+
+    private func addButton(_ service: ServiceTab) -> some View {
+        Button("Accounts.Add", systemImage: "plus") { signInService.wrappedValue = service }
+    }
+
+    private func accountButton<Menu: View>(
+        _ name: String, detail: String?, selected: Bool,
+        select: @escaping () -> Void, delete: @escaping () -> Void,
+        @ViewBuilder menu: () -> Menu = { EmptyView() }
+    ) -> some View {
+        Button(action: select) {
+            accountLabel(name, detail: detail, selected: selected)
+        }
+        .tint(.primary)
+        .swipeActions { deleteButton(delete) }
+        .contextMenu {
+            menu()
+            deleteButton(delete)
+        }
+    }
+
+    private func accountLabel(_ name: String, detail: String?, selected: Bool) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.headline)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func deleteButton(_ delete: @escaping () -> Void) -> some View {
+        Button(role: .destructive, action: delete) {
             Label("Shared.Delete", systemImage: "trash")
         }
     }
@@ -155,14 +214,13 @@ struct AccountsView: View {
                     switch service {
                     case .appStore: authManager.signOut()
                     case .googlePlay:
-                        play.signOut()
-                        confirmEdit = true
-                        package = ""
-                    case .actions: gitHub.disconnect()
+                        play.signOutAll()
+                        resetPlayPreferences()
+                    case .actions: gitHub.disconnectAll()
                     }
                 }
             } message: {
-                if service == .appStore { Text("This removes all iOS accounts from this device.") }
+                Text("This removes all \(service.rawValue) accounts from this device.")
             }
     }
 }

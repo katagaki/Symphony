@@ -8,7 +8,7 @@ struct ProviderClient {
 
     func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard let github else { return try await send(path, method: method, body: body, token: token) }
-        let current = try await github.token() ?? ""
+        let current = try await github.token()
         do {
             return try await send(path, method: method, body: body, token: current)
         } catch where Self.isUnauthorized(error) {
@@ -84,11 +84,7 @@ struct ProviderClient {
         try JSONDecoder().decode(T.self, from: await request(path))
     }
 
-    static func github(_ repository: String? = nil) -> ProviderClient {
-        .init(base: "https://api.github.com" + (repository.map { "/repos/" + $0 } ?? ""), token: "", github: .shared)
-    }
-
-    static func github(_ repository: String, token: String) -> ProviderClient {
-        .init(base: "https://api.github.com/repos/\(repository)", token: token)
+    static func github(_ path: String = "", token: String = "", session: GitHubSession? = nil) -> ProviderClient {
+        .init(base: "https://api.github.com" + path, token: token, github: session)
     }
 }

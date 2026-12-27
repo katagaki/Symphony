@@ -12,6 +12,7 @@ private struct Comparison: Decodable {
 }
 
 struct CommitComparison: View {
+    @Environment(GitHubAccount.self) private var account
     @AppStorage("githubRepository") private var connectedRepository = ""
     private var repository: String { sourceRepository ?? connectedRepository }
     let head: String
@@ -71,7 +72,7 @@ struct CommitComparison: View {
         commits = []
         do {
             let repo = repository
-            let client = ProviderClient.github(repo)
+            let client = account.client(repo)
             var page = 1
             var entries: [Comparison.Entry] = []
             while true {

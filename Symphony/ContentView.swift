@@ -84,15 +84,15 @@ private struct ServiceNavigation {
 
 struct ContentView: View {
     @Environment(AuthenticationManager.self) private var authManager
+    @Environment(PlayAuthorization.self) private var play
+    @Environment(GitHubAccount.self) private var gitHub
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var namespace
     @State private var navigation = ServiceNavigation()
     @State private var showAccounts = ScreenshotScreen.current == .accounts
     @State private var apps: AppsManager?
-    @State private var play = PlayAuthorization()
     @State private var publishing = PlayPublishingSession()
-    @State private var gitHub = GitHubAccount()
 
     var body: some View {
         Group {
@@ -107,9 +107,7 @@ struct ContentView: View {
         .sheet(isPresented: $showAccounts) {
             AccountsView().modifier(SignInPresenter())
         }
-        .environment(play)
         .environment(publishing)
-        .environment(gitHub)
         .task(id: authManager.isDemoMode ? "demo" : authManager.selectedAccountID?.uuidString) {
             await loadApps()
         }
@@ -122,23 +120,28 @@ struct ContentView: View {
                 navigation = ServiceNavigation()
             }
         }
-        .task(id: gitHub.signedIn && !gitHub.demo) {
-            await gitHub.reload()
-        }
         .onChange(of: authManager.selectedAccountID) {
             navigation.path = []
         }
         .onChange(of: navigation.app) {
             navigation.platforms = StorePlatforms()
         }
-        .onChange(of: play.signedIn) {
-            if !play.signedIn { navigation.playApp = nil }
+        .onChange(of: play.selectedID, initial: true) {
+            if !publishing.locked { navigation.playApp = nil }
+            Task { await play.reload() }
+        }
+        .onChange(of: gitHub.selectedID, initial: true) {
+            navigation.repositories = []
+            Task { await gitHub.reload() }
         }
         .onChange(of: gitHub.signedIn) {
             if !gitHub.signedIn { navigation.repositories = [] }
         }
         .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active { authManager.reloadAccountsIfNeeded() }
+            guard scenePhase == .active else { return }
+            authManager.reloadAccountsIfNeeded()
+            gitHub.restore(demo: authManager.isDemoMode)
+            if !authManager.isDemoMode { Task { await play.restore() } }
         }
         .onChange(of: horizontalSizeClass, initial: true) { previous, size in
             if previous == size, let screen = ScreenshotScreen.current {
