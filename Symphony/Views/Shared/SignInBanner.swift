@@ -5,6 +5,7 @@ struct SignInBanner<Action: View>: View {
     let title: String
     let message: LocalizedStringKey
     var error: String? = nil
+    var showsToolbar = false
     @ViewBuilder let action: () -> Action
 
     var body: some View {
@@ -36,7 +37,7 @@ struct SignInBanner<Action: View>: View {
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollBounceBehavior(.basedOnSize)
         .background(Color(uiColor: .systemGroupedBackground))
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(showsToolbar ? .visible : .hidden, for: .navigationBar)
     }
 }
 

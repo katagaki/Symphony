@@ -84,7 +84,7 @@ struct AccountsView: View {
                 set: { if !$0 { accountToRename = nil } }
             )) {
                 TextField("Accounts.Name", text: $renameText)
-                Button("Shared.Cancel", role: .cancel) {
+                Button(role: .cancel) {
                     accountToRename = nil
                 }
                 Button("Accounts.Save") {

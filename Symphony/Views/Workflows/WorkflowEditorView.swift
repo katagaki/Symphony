@@ -219,7 +219,7 @@ struct WorkflowEditorView: View {
                 }
             }
             .alert("Workflow.Editor.DeleteConfirmation.Title", isPresented: $showDeleteConfirmation) {
-                Button("Shared.Cancel", role: .cancel) {}
+                Button(role: .cancel) {}
                 Button("Shared.Delete", role: .destructive) {
                     Task { await deleteWorkflow() }
                 }

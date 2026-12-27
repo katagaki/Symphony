@@ -270,7 +270,8 @@ private struct GitHubCodeBanner: View {
         SignInBanner(
             image: "GitHubActionsMark",
             title: "GitHub Actions",
-            message: "Enter this code on GitHub, then return to Forge."
+            message: "Enter this code on GitHub, then return to Forge.",
+            showsToolbar: true
         ) {
             if let code {
                 Text(code.user_code)
@@ -297,10 +298,10 @@ private struct GitHubCodeBanner: View {
                 ProgressView()
             }
         }
-        .overlay(alignment: .topTrailing) {
-            Button(role: .cancel) { cancel() }
-                .buttonStyle(.glass)
-                .padding()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .cancel) { cancel() }
+            }
         }
     }
 }
