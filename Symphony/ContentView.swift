@@ -7,10 +7,12 @@
 
 import SwiftUI
 
-private enum ServiceTab: String, CaseIterable {
+enum ServiceTab: String, CaseIterable, Identifiable {
     case appStore = "iOS"
     case googlePlay = "Android"
     case actions = "Actions"
+
+    var id: Self { self }
 
     var image: String {
         switch self {
@@ -30,6 +32,9 @@ struct ContentView: View {
     @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
     @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
     @State private var tab = ServiceTab.appStore
+    @State private var showAccounts = ScreenshotScreen.current == .accounts
+    @State private var play = PlayAuthorization()
+    @State private var gitHub = GitHubAccount()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +44,19 @@ struct ContentView: View {
                     .background(Color(uiColor: .systemGroupedBackground))
             }
             tabs
+        }
+        .environment(\.accountsPresented, $showAccounts)
+        .sheet(isPresented: $showAccounts) { AccountsView() }
+        .environment(play)
+        .environment(gitHub)
+        .task(id: authManager.isDemoMode) {
+            if !authManager.isDemoMode { await play.restore() }
+        }
+        .task(id: authManager.isDemoMode) {
+            gitHub.restore(demo: authManager.isDemoMode)
+        }
+        .task(id: gitHub.signedIn && !gitHub.demo && !authManager.isDemoMode) {
+            if !authManager.isDemoMode { await gitHub.reload() }
         }
         .onChange(of: authManager.selectedAccountID) {
             path = NavigationPath()
@@ -75,7 +93,7 @@ struct ContentView: View {
                             PlayView(demo: authManager.isDemoMode)
                                 .id(authManager.isDemoMode)
                         case .actions:
-                            ActionsView(demo: authManager.isDemoMode)
+                            ActionsView()
                                 .id(authManager.isDemoMode)
                         }
                     }

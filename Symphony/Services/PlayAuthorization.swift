@@ -9,6 +9,9 @@ final class PlayAuthorization {
     private(set) var apps: [PlayApp] = []
     private(set) var loading = false
     private(set) var error: String?
+    private var manualToken: String?
+    var signedIn: Bool { user != nil || manualToken != nil }
+    var accountName: String { user?.profile?.email ?? apps.first?.packageName ?? "Google Play" }
 
     static var configured: Bool {
         guard let id = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String else { return false }
@@ -25,6 +28,12 @@ final class PlayAuthorization {
             try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter, hint: nil,
                                                       additionalScopes: self.scopes).user
         }
+    }
+
+    func connect(package: String, token: String) {
+        guard !Self.configured else { return }
+        manualToken = token
+        apps = [PlayApp(packageName: package, displayName: nil)]
     }
 
     private func authenticate(_ action: () async throws -> GIDGoogleUser) async {
@@ -49,13 +58,15 @@ final class PlayAuthorization {
     }
 
     func signOut() {
-        GIDSignIn.sharedInstance.signOut()
+        if Self.configured { GIDSignIn.sharedInstance.signOut() }
         user = nil
+        manualToken = nil
         apps = []
         error = nil
     }
 
     func token() async throws -> String {
+        if let manualToken { return manualToken }
         guard let user else { throw URLError(.userAuthenticationRequired) }
         let refreshed = try await user.refreshTokensIfNeeded()
         return refreshed.accessToken.tokenString

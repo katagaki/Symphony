@@ -1,14 +1,11 @@
-import GoogleSignIn
 import SwiftUI
 
 struct PlayBrowser<Detail: View>: View {
     let authorization: PlayAuthorization?
     let locked: Bool
     @ViewBuilder let detail: (PlayApp) -> Detail
-    let disconnect: () -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage("confirmPlayEdit") private var confirmEdit = true
     @State private var selection: PlayApp?
     @State private var search = ""
     @State private var sort = AppSortOrder.name
@@ -129,10 +126,7 @@ struct PlayBrowser<Detail: View>: View {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
-                ServiceAccountMenu(signOut: disconnect) {
-                    Label(authorization?.user?.profile?.email ?? "Google Play", systemImage: "checkmark")
-                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                }
+                AccountsButton()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

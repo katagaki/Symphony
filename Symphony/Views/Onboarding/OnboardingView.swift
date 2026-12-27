@@ -1,30 +1,27 @@
 import SwiftUI
 
 struct OnboardingView: View {
-    @Environment(AuthenticationManager.self) private var authManager
-    @State private var showingSetup = false
-
     var body: some View {
-        SignInBanner(
-            image: "AppStoreConnectLogo",
-            title: "App Store Connect",
-            message: "Connect your account to manage Xcode Cloud builds and App Store releases."
-        ) {
-            Button("Set Up") {
-                authManager.validationError = nil
-                showingSetup = true
+        NavigationStack {
+            SignInBanner(
+                image: "AppStoreConnectLogo",
+                title: "App Store Connect",
+                message: "Connect your account to manage Xcode Cloud builds and App Store releases.",
+                showsToolbar: true
+            ) {
+                SignInLink(service: .appStore)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(.blue)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(.blue)
-        }
-        .sheet(isPresented: $showingSetup) {
-            AppStoreSetupSheet()
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { AccountsButton() }
+            }
         }
     }
 }
 
-private struct AppStoreSetupSheet: View {
+struct AppStoreSetupSheet: View {
     @Environment(AuthenticationManager.self) private var authManager
     @Environment(\.dismiss) private var dismiss
     @State private var draft = APIKeyDraft()
@@ -111,5 +108,9 @@ private struct AppStoreSetupSheet: View {
             .toolbarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled(authManager.isValidating)
+        .onAppear { authManager.validationError = nil }
+        .onChange(of: authManager.isAuthenticated) {
+            if authManager.isAuthenticated { dismiss() }
+        }
     }
 }

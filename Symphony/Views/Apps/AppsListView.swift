@@ -40,7 +40,6 @@ struct AppsListView: View {
     @State private var sortOrder: AppSortOrder = .name
     @State private var searchText = ""
     @State private var forceRefreshIcons = false
-    @State private var showAccounts = ScreenshotScreen.current == .accounts
     @State private var showTeamID = false
     @AppStorage("appsViewMode") private var viewMode: AppsViewMode = .list
     @Environment(\.openURL) private var openURL
@@ -125,20 +124,17 @@ struct AppsListView: View {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             if isSidebar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    accountMenu
+                    AccountsButton()
                     moreMenu
                 }
             } else {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    accountMenu
+                    AccountsButton()
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     moreMenu
                 }
             }
-        }
-        .sheet(isPresented: $showAccounts) {
-            AccountsView()
         }
         .sheet(isPresented: $showTeamID) {
             TeamIDView()
@@ -193,25 +189,6 @@ struct AppsListView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-        }
-    }
-
-    private var accountMenu: some View {
-        ServiceAccountMenu(signOut: authManager.signOut) {
-            Section {
-                ForEach(authManager.accounts) { account in
-                    Button {
-                        authManager.selectAccount(account)
-                    } label: {
-                        if account.id == authManager.selectedAccount?.id {
-                            Label(account.name, systemImage: "checkmark")
-                        } else {
-                            Text(account.name)
-                        }
-                    }
-                }
-            }
-            Button("Accounts.Manage") { showAccounts = true }
         }
     }
 

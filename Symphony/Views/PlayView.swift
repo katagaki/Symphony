@@ -1,4 +1,3 @@
-import GoogleSignIn
 import SwiftUI
 
 private struct PlayEdit: Decodable {
@@ -33,9 +32,7 @@ struct Tracks: Decodable {
 struct PlayView: View {
     let demo: Bool
     @AppStorage("playPackage") private var package = ""
-    @State private var token = ""
-    @State private var restoring = true
-    @State private var authorization = PlayAuthorization()
+    @Environment(PlayAuthorization.self) private var authorization
     @State private var edit: PlayEdit?
     @State private var tracks: [Tracks.Track] = []
     @State private var busy = false
@@ -54,13 +51,13 @@ struct PlayView: View {
     }
 
     private func client() async throws -> ProviderClient {
-        let credential = PlayAuthorization.configured ? try await authorization.token() : token
+        let credential = try await authorization.token()
         return .init(base: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits", token: credential)
     }
 
     var body: some View {
         ZStack {
-            if demo || authorization.user != nil {
+            if demo || authorization.signedIn {
                 PlayBrowser(authorization: demo ? nil : authorization, locked: busy || edit != nil) { app in
                     if demo {
                         DemoPlayTracks(app: app)
@@ -69,8 +66,10 @@ struct PlayView: View {
                             PlayAppHeader(app: app, demo: false)
                             PlayTrackPicker(selection: $selection)
                             if edit == nil && !busy {
-                                ServingTracks(app: app, authorization: authorization, selection: selection)
-                                    .id(app.id)
+                                if PlayAuthorization.configured {
+                                    ServingTracks(app: app, authorization: authorization, selection: selection)
+                                        .id(app.id)
+                                }
                                 Button("Manage Releases") {
                                     package = app.packageName
                                     requestEdit()
@@ -88,36 +87,19 @@ struct PlayView: View {
                         }
                         .navigationBarBackButtonHidden(busy || edit != nil)
                     }
-                } disconnect: {
-                    confirmEdit = true
-                    authorization.signOut()
-                    package = ""
-                    message = nil
                 }
-            } else if PlayAuthorization.configured && (restoring || authorization.loading) {
+            } else if authorization.loading {
                 ProgressView()
-            } else if PlayAuthorization.configured {
-                SignInBanner(
-                    image: "PlayStoreLogo",
-                    title: "Google Play Console",
-                    message: "Sign in to view releases and manage staged rollouts.",
-                    error: authorization.error
-                ) {
-                    GoogleLoginButton(authorization: authorization)
-                }
             } else {
                 NavigationStack {
-                    manualAccess
-                        .navigationTitle("Google Play")
+                    PlaySignInView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) { AccountsButton() }
+                        }
                 }
             }
         }
         .disabled(busy || authorization.loading)
-        .task {
-            guard !demo, restoring else { return }
-            await authorization.restore()
-            restoring = false
-        }
         .alert("Open a publishing edit?", isPresented: $opening) {
             Button("Open Edit") { Task { await load() } }
             Button("Open and Don’t Ask Again") {
@@ -152,25 +134,6 @@ struct PlayView: View {
             opening = true
         } else {
             Task { await load() }
-        }
-    }
-
-    private var manualAccess: some View {
-        List {
-            if edit == nil {
-                Section {
-                    TextField("Package name", text: $package)
-                    SecureField("OAuth access token", text: $token)
-                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                    Button("Open Edit") { requestEdit() }
-                        .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
-                } footer: {
-                    Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
-                }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            }
-            if edit != nil { PlayTrackPicker(selection: $selection) }
-            trackSections
         }
     }
 
@@ -223,7 +186,6 @@ struct PlayView: View {
         catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
         self.edit = nil
         tracks = []
-        token = ""
         busy = false
     }
 
