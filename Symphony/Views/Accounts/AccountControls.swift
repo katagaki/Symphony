@@ -2,6 +2,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var accountsPresented: Binding<Bool> = .constant(false)
+    @Entry var signInService: Binding<ServiceTab?> = .constant(nil)
 }
 
 struct AccountsButton: View {
@@ -31,14 +32,23 @@ struct ServiceLabel: View {
 
 struct SignInLink: View {
     let service: ServiceTab
-    @State private var presented = false
+    @Environment(\.signInService) private var signInService
 
     var body: some View {
-        Button("Sign In…", systemImage: "person.crop.circle.badge.plus") { presented = true }
-            .accessibilityHint(Text(service.rawValue))
-            .sheet(isPresented: $presented) {
-                SignInSheet(service: service)
-            }
+        Button("Sign In…", systemImage: "person.crop.circle.badge.plus") {
+            signInService.wrappedValue = service
+        }
+        .accessibilityHint(Text(service.rawValue))
+    }
+}
+
+struct SignInPresenter: ViewModifier {
+    @State private var service: ServiceTab?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.signInService, $service)
+            .sheet(item: $service) { SignInSheet(service: $0) }
     }
 }
 

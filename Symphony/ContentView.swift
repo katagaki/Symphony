@@ -102,8 +102,11 @@ struct ContentView: View {
                 tabs
             }
         }
+        .modifier(SignInPresenter())
         .environment(\.accountsPresented, $showAccounts)
-        .sheet(isPresented: $showAccounts) { AccountsView() }
+        .sheet(isPresented: $showAccounts) {
+            AccountsView().modifier(SignInPresenter())
+        }
         .environment(play)
         .environment(publishing)
         .environment(gitHub)

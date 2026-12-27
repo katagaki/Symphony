@@ -23,6 +23,7 @@ struct OnboardingView: View {
 
 struct AppStoreSetupSheet: View {
     @Environment(AuthenticationManager.self) private var authManager
+    @Environment(PlayPublishingSession.self) private var publishing
     @Environment(\.dismiss) private var dismiss
     @State private var draft = APIKeyDraft()
 
@@ -58,6 +59,7 @@ struct AppStoreSetupSheet: View {
                             Spacer()
                         }
                     }
+                    .disabled(publishing.locked)
                 } footer: {
                     Text("Onboarding.DemoModeFooter")
                 }
