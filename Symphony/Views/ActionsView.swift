@@ -114,18 +114,23 @@ struct ActionsView: View {
             if visible.isEmpty && filter.isEmpty && !loading {
                 Button("Shared.Retry") { Task { await listRepositories() } }
             }
-            ForEach(visible, id: \.self) { repo in
-                NavigationLink(value: repo) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "book.closed")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(repo.split(separator: "/").last.map(String.init) ?? repo).font(.headline)
-                            Text(repo).font(.caption).foregroundStyle(.secondary)
+            ForEach(sections(of: visible), id: \.owner) { section in
+                Section {
+                    ForEach(section.repositories, id: \.self) { repo in
+                        NavigationLink(value: repo) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(repo.split(separator: "/").last.map(String.init) ?? repo).font(.headline)
+                                Text(repo).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
-                    .padding(.vertical, 4)
+                } header: {
+                    if section.owner == login {
+                        Text("Personal")
+                    } else {
+                        Text(verbatim: section.owner)
+                    }
                 }
             }
         }
@@ -150,6 +155,15 @@ struct ActionsView: View {
                 .disabled(loading)
             }
         }
+    }
+
+    private func sections(of repositories: [String]) -> [(owner: String, repositories: [String])] {
+        Dictionary(grouping: repositories) { String($0.prefix { $0 != "/" }) }
+            .map { (owner: $0.key, repositories: $0.value) }
+            .sorted {
+                if ($0.owner == login) != ($1.owner == login) { return $0.owner == login }
+                return $0.owner.localizedStandardCompare($1.owner) == .orderedAscending
+            }
     }
 
     private func disconnect() {
@@ -208,8 +222,10 @@ struct ActionsView: View {
 
     private func listRepositories() async {
         if demo {
-            repositories = DemoData.apps.map {
-                "yorigami/" + $0.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
+            login = "yorigami"
+            repositories = DemoData.apps.enumerated().map { index, app in
+                (index.isMultiple(of: 2) ? "yorigami/" : "yorigami-labs/")
+                    + app.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
             }.sorted()
             return
         }
@@ -238,6 +254,12 @@ struct ActionsView: View {
         }
     }
 
+    private func loadProfile() async {
+        guard login == nil else { return }
+        let profile: Profile? = try? await ProviderClient.github().get("/user")
+        login = profile?.login
+    }
+
     private func connect() async {
         guard !loading else { return }
         loading = true
@@ -249,17 +271,12 @@ struct ActionsView: View {
             try GitHubSession.shared.save(.init(accessToken: token))
             signedIn = true
             repository = name
+            await loadProfile()
             repositories = [name]
             path.append(name)
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
     }
 }
-    private func loadProfile() async {
-        guard login == nil else { return }
-        let profile: Profile? = try? await ProviderClient.github().get("/user")
-        login = profile?.login
-    }
-
 
 private struct GitHubCodeBanner: View {
     let code: GitHubAuthorization.Code?
@@ -271,7 +288,6 @@ private struct GitHubCodeBanner: View {
             title: "GitHub Actions",
             message: "Enter this code on GitHub, then return to Forge.",
             showsToolbar: true
-            await loadProfile()
         ) {
             if let code {
                 Text(code.user_code)
