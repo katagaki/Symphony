@@ -11,6 +11,10 @@ nonisolated struct StoreVersion: Decodable, Identifiable, Sendable {
         case upcoming, current, past
     }
 
+    var platform: AppBuild.Platform? {
+        AppBuild.Platform(rawValue: attributes.platform)
+    }
+
     var stage: Stage {
         switch attributes.appVersionState {
         case "READY_FOR_DISTRIBUTION": .current
@@ -137,6 +141,10 @@ nonisolated struct StoreBuild: Decodable, Identifiable, Sendable {
             let version: String
             let platform: String
         }
+    }
+
+    var platform: AppBuild.Platform? {
+        train.flatMap { AppBuild.Platform(rawValue: $0.platform) }
     }
 
     func eligible(for version: StoreVersion) -> Bool {

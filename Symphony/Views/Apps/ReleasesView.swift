@@ -1,8 +1,32 @@
 import SwiftUI
 
+struct StorePlatformBar: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Binding var selection: AppBuild.Platform
+    var loading = false
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            Picker("Platform", selection: $selection) {
+                ForEach(AppBuild.Platform.allCases, id: \.self) { platform in
+                    Text(platform.displayName).tag(platform)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(loading)
+            .padding(.horizontal, sizeClass == .regular ? 20 : 16)
+            .padding(.vertical, 6)
+            content
+                .contentMargins(.top, 12, for: .scrollContent)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+}
+
 struct ReleasesView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
+    @State private var platform = AppBuild.Platform.iOS
     @State private var demoNotes: [String: [StoreNotes]] = [:]
     @State private var versions: [StoreVersion] = []
     @State private var error: String?
@@ -12,56 +36,60 @@ struct ReleasesView: View {
     @State private var loading = true
 
     var body: some View {
-        let groups = Dictionary(grouping: $versions, by: \.wrappedValue.stage)
+        let selected = $versions.filter { $0.wrappedValue.platform == platform }
+        let groups = Dictionary(grouping: selected, by: \.wrappedValue.stage)
         List {
-            Section(app.attributes.name) {
+            Section {
                 NavigationLink {
-                    StoreBuildsView(app: app, builds: $builds, load: loadBuilds, error: $buildError)
+                    StoreBuildsView(app: app, platform: $platform, builds: $builds,
+                                    load: loadBuilds, error: $buildError)
                 } label: {
                     Label("Uploaded Builds", systemImage: "shippingbox")
                 }
                 .disabled(loading)
-                Button("New Draft", systemImage: "plus") { creating = true }
-                    .disabled(loading || error != nil)
                 if loading { ProgressView() }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            if let upcoming = groups[.upcoming] {
-                versionSection(upcoming, title: upcoming.count == 1 ? "Upcoming Version" : "Upcoming Versions")
+            if let upcoming = groups[.upcoming]?.first {
+                Section("Upcoming Version") { versionLink(upcoming) }
+            } else if !loading && error == nil {
+                Section("Upcoming Version") {
+                    Button("New Draft", systemImage: "plus") { creating = true }
+                }
             }
-            if let current = groups[.current] {
-                versionSection(current, title: current.count == 1 ? "Current Version" : "Current Versions")
+            if let current = groups[.current]?.first {
+                Section("Current Version") { versionLink(current) }
             }
             if let past = groups[.past] {
-                versionSection(past, title: "Past Versions")
+                Section("Past Versions") {
+                    ForEach(past) { versionLink($0) }
+                }
             }
         }
+        .listSectionSpacing(4)
+        .modifier(StorePlatformBar(selection: $platform, loading: loading))
         .navigationTitle("Releases")
-        .task { if loading { await load() } }
+        .navigationSubtitle(Text(verbatim: app.attributes.name))
+        .task { if loading { await load(selectPlatform: true) } }
         .refreshable { await load() }
         .sheet(isPresented: $creating) {
-            DraftForm(app: app) { versions.insert($0, at: 0) }
+            DraftForm(app: app, platform: platform) { versions.insert($0, at: 0) }
         }
     }
 
-    private func versionSection(_ items: [Binding<StoreVersion>], title: LocalizedStringKey) -> some View {
-        Section(title) {
-            ForEach(items) { $version in
-                NavigationLink {
-                    VersionNotes(app: app, version: $version, builds: builds, buildError: buildError,
-                                 demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(version))
-                } label: {
-                    let platform = platformName(version.attributes.platform)
-                    let name = Text(verbatim: "\(platform) \(version.attributes.versionString)")
-                    if version.stage == .past {
-                        name.accessibilityValue(version.stateLabel)
-                    } else {
-                        VStack(alignment: .leading, spacing: 4) {
-                            name.font(.headline)
-                            version.stateLabel
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
+    private func versionLink(_ version: Binding<StoreVersion>) -> some View {
+        let item = version.wrappedValue
+        return NavigationLink {
+            VersionNotes(app: app, version: version, builds: builds, buildError: buildError,
+                         demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(item))
+        } label: {
+            let name = Text(verbatim: item.summary)
+            if item.stage == .past {
+                name.accessibilityValue(item.stateLabel)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    name.font(.headline)
+                    item.stateLabel.font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
@@ -74,49 +102,45 @@ struct ReleasesView: View {
         }
     }
 
-    private func platformName(_ platform: String) -> String {
-        ["IOS": "iOS", "MAC_OS": "macOS", "TV_OS": "tvOS", "VISION_OS": "visionOS"][platform] ?? platform
-    }
-
     private func loadBuilds() async {
         buildError = nil
         if auth.isDemoMode {
-            guard builds.isEmpty else { return }
-            builds = ["45", "44", "43", "42"].map { number in
-                .init(id: number, attributes: .init(version: number, processingState: number == "45" ? "PROCESSING" : "VALID",
-                    expired: false, buildAudienceType: number == "43" ? "INTERNAL_ONLY" : "APP_STORE_ELIGIBLE",
-                    uploadedDate: "2026-11-20T10:00:00Z", expirationDate: "2027-02-18T10:00:00Z"),
-                    train: .init(version: number == "42" ? "1.1" : "1.2", platform: "IOS"))
-            }
+            if builds.isEmpty { builds = DemoData.storeBuilds }
         } else {
-            do { builds = try await auth.api?.storeBuilds(appID: app.id) ?? [] }
-            catch { buildError = error.localizedDescription }
+            do { builds = try await auth.api?.storeBuilds(appID: app.id) ?? [] } catch {
+                buildError = error.localizedDescription
+            }
         }
     }
 
-    private func load() async {
+    private func load(selectPlatform: Bool = false) async {
         loading = true
         defer { loading = false }
         error = nil
         if auth.isDemoMode {
-            if versions.isEmpty {
-                versions = [
-                    .init(id: "demo", attributes: .init(platform: "IOS", versionString: "1.2",
-                        appVersionState: "PREPARE_FOR_SUBMISSION")),
-                    .init(id: "approved", attributes: .init(platform: "IOS", versionString: "1.1",
-                        appVersionState: "PENDING_DEVELOPER_RELEASE", releaseType: "MANUAL"),
-                        relationships: .init(build: .init(data: .init(type: "builds", id: "42")))),
-                    .init(id: "current", attributes: .init(platform: "IOS", versionString: "1.0.1",
-                        appVersionState: "READY_FOR_DISTRIBUTION")),
-                    .init(id: "past", attributes: .init(platform: "IOS", versionString: "1.0",
-                        appVersionState: "REPLACED_WITH_NEW_VERSION"))
-                ]
-            }
+            if versions.isEmpty { versions = DemoData.storeVersions }
         } else {
-            do { versions = try await auth.api?.versions(appID: app.id) ?? [] }
-            catch { self.error = error.localizedDescription }
+            do {
+                let fetched = try await auth.api?.versions(appID: app.id) ?? []
+                versions = fetched.sorted {
+                    $0.attributes.versionString
+                        .compare($1.attributes.versionString, options: .numeric) == .orderedDescending
+                }
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+        if selectPlatform {
+            platform = preferredPlatform(in: versions.compactMap(\.platform))
         }
         await loadBuilds()
+        if selectPlatform && versions.isEmpty {
+            platform = preferredPlatform(in: builds.compactMap(\.platform))
+        }
+    }
+
+    private func preferredPlatform(in available: [AppBuild.Platform]) -> AppBuild.Platform {
+        AppBuild.Platform.allCases.first(where: available.contains) ?? .iOS
     }
 }
 
@@ -124,8 +148,8 @@ private struct DraftForm: View {
     @Environment(AuthenticationManager.self) private var auth
     @Environment(\.dismiss) private var dismiss
     let app: CiApp
+    let platform: AppBuild.Platform
     let created: (StoreVersion) -> Void
-    @State private var platform = "IOS"
     @State private var version = ""
     @State private var saving = false
     @State private var error: String?
@@ -134,12 +158,7 @@ private struct DraftForm: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Platform", selection: $platform) {
-                        Text("iOS").tag("IOS")
-                        Text("macOS").tag("MAC_OS")
-                        Text("tvOS").tag("TV_OS")
-                        Text("visionOS").tag("VISION_OS")
-                    }
+                    LabeledContent("Platform", value: platform.displayName)
                     TextField("Version", text: $version).keyboardType(.numbersAndPunctuation)
                 } header: { Text(app.attributes.name) } footer: {
                     Text("Creates a draft with manual release. Nothing is submitted for review.")
@@ -152,15 +171,17 @@ private struct DraftForm: View {
             .toolbar {
                 Button(role: .cancel) { dismiss() }
                 Button(role: .confirm) {
+                    guard !saving else { return }
                     saving = true
                     Task {
                         defer { saving = false }
                         do {
                             if auth.isDemoMode {
-                                created(.init(id: UUID().uuidString, attributes: .init(platform: platform,
+                                created(.init(id: UUID().uuidString, attributes: .init(platform: platform.rawValue,
                                     versionString: version, appVersionState: "PREPARE_FOR_SUBMISSION")))
                             } else if let api = auth.api {
-                                created(try await api.draft(appID: app.id, platform: platform, version: version))
+                                created(try await api.draft(appID: app.id, platform: platform.rawValue,
+                                                            version: version))
                             }
                             dismiss()
                         } catch { self.error = error.localizedDescription }

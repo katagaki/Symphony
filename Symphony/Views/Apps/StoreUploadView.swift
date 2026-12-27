@@ -5,12 +5,12 @@ struct StoreUploadView: View {
     @Environment(AuthenticationManager.self) private var auth
     @Environment(\.dismiss) private var dismiss
     let app: CiApp
-    let completed: () -> Void
+    @State var platform: AppBuild.Platform
+    let completed: (AppBuild.Platform) -> Void
     @State private var importing = false
     @State private var file: URL?
     @State private var version = ""
     @State private var number = ""
-    @State private var platform = "IOS"
     @State private var busy = false
     @State private var progress = 0.0
     @State private var error: String?
@@ -23,12 +23,6 @@ struct StoreUploadView: View {
                         if let file { Text(file.lastPathComponent) }
                         else { Label("Choose IPA or PKG", systemImage: "doc.badge.plus") }
                     }
-                    Picker("Platform", selection: $platform) {
-                        Text("iOS").tag("IOS")
-                        Text("macOS").tag("MAC_OS")
-                        Text("tvOS").tag("TV_OS")
-                        Text("visionOS").tag("VISION_OS")
-                    }
                     TextField("Version", text: $version)
                     TextField("Build number", text: $number)
                 } header: {
@@ -40,12 +34,13 @@ struct StoreUploadView: View {
                 if busy { ProgressView(value: progress) }
                 if let error { Text(error).foregroundStyle(.red) }
             }
+            .modifier(StorePlatformBar(selection: $platform))
             .navigationTitle("Upload Build")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button(role: .cancel) { dismiss() }
                 Button(role: .confirm) { Task { await upload() } }
-                    .disabled(file?.pathExtension.lowercased() != (platform == "MAC_OS" ? "pkg" : "ipa") ||
+                    .disabled(file?.pathExtension.lowercased() != (platform == .macOS ? "pkg" : "ipa") ||
                               version.wholeMatch(of: /[0-9]+(\.[0-9]+){0,2}/) == nil ||
                               number.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -61,8 +56,8 @@ struct StoreUploadView: View {
                     }
                     error = nil
                     file = url
-                    if ext == "pkg" { platform = "MAC_OS" }
-                    else if platform == "MAC_OS" { platform = "IOS" }
+                    if ext == "pkg" { platform = .macOS }
+                    else if platform == .macOS { platform = .iOS }
                 } catch { self.error = error.localizedDescription }
             }
         }
@@ -75,9 +70,9 @@ struct StoreUploadView: View {
         error = nil
         defer { busy = false }
         do {
-            try await api.uploadBuild(appID: app.id, file: file, platform: platform, version: version,
+            try await api.uploadBuild(appID: app.id, file: file, platform: platform.rawValue, version: version,
                                       number: number.trimmingCharacters(in: .whitespaces)) { progress = $0 }
-            completed()
+            completed(platform)
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
