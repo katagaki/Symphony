@@ -1,21 +1,34 @@
 import SwiftUI
 
+struct StorePlatforms {
+    private(set) var available: [AppBuild.Platform] = []
+    var selected: AppBuild.Platform?
+
+    mutating func update(_ supported: [AppBuild.Platform]) {
+        available = AppBuild.Platform.allCases.filter(supported.contains)
+        if let selected, available.contains(selected) { return }
+        selected = available.first
+    }
+}
+
 struct StorePlatformBar: ViewModifier {
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Binding var selection: AppBuild.Platform
+    @Binding var platforms: StorePlatforms
     var loading = false
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
-            Picker("Platform", selection: $selection) {
-                ForEach(AppBuild.Platform.allCases, id: \.self) { platform in
-                    Text(platform.displayName).tag(platform)
+            if platforms.available.count > 1 {
+                Picker("Platform", selection: $platforms.selected) {
+                    ForEach(platforms.available, id: \.self) { platform in
+                        Text(platform.displayName).tag(platform)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .disabled(loading)
+                .padding(.horizontal, sizeClass == .regular ? 20 : 16)
+                .padding(.vertical, 6)
             }
-            .pickerStyle(.segmented)
-            .disabled(loading)
-            .padding(.horizontal, sizeClass == .regular ? 20 : 16)
-            .padding(.vertical, 6)
             content
                 .contentMargins(.top, 12, for: .scrollContent)
         }
@@ -26,7 +39,7 @@ struct StorePlatformBar: ViewModifier {
 struct ReleasesView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
-    @State private var platform = AppBuild.Platform.iOS
+    @State private var platforms = StorePlatforms()
     @State private var demoNotes: [String: [StoreNotes]] = [:]
     @State private var versions: [StoreVersion] = []
     @State private var error: String?
@@ -36,12 +49,10 @@ struct ReleasesView: View {
     @State private var loading = true
 
     var body: some View {
-        let selected = $versions.filter { $0.wrappedValue.platform == platform }
-        let groups = Dictionary(grouping: selected, by: \.wrappedValue.stage)
         List {
             Section {
                 NavigationLink {
-                    StoreBuildsView(app: app, platform: $platform, builds: $builds,
+                    StoreBuildsView(app: app, platforms: $platforms, builds: $builds,
                                     load: loadBuilds, error: $buildError)
                 } label: {
                     Label("Uploaded Builds", systemImage: "shippingbox")
@@ -49,31 +60,46 @@ struct ReleasesView: View {
                 .disabled(loading)
                 if loading { ProgressView() }
                 if let error { Text(error).foregroundStyle(.red) }
-            }
-            if let upcoming = groups[.upcoming]?.first {
-                Section("Upcoming Version") { versionLink(upcoming) }
-            } else if !loading && error == nil {
-                Section("Upcoming Version") {
-                    Button("New Draft", systemImage: "plus") { creating = true }
+            } footer: {
+                if platforms.selected == nil && !loading && error == nil {
+                    Text("No releases")
                 }
             }
-            if let current = groups[.current]?.first {
-                Section("Current Version") { versionLink(current) }
-            }
-            if let past = groups[.past] {
-                Section("Past Versions") {
-                    ForEach(past) { versionLink($0) }
-                }
+            if let platform = platforms.selected {
+                versionSections(for: platform)
             }
         }
         .listSectionSpacing(4)
-        .modifier(StorePlatformBar(selection: $platform, loading: loading))
+        .modifier(StorePlatformBar(platforms: $platforms, loading: loading))
         .navigationTitle("Releases")
         .navigationSubtitle(Text(verbatim: app.attributes.name))
-        .task { if loading { await load(selectPlatform: true) } }
+        .task { if loading { await load() } }
         .refreshable { await load() }
         .sheet(isPresented: $creating) {
-            DraftForm(app: app, platform: platform) { versions.insert($0, at: 0) }
+            if let platform = platforms.selected {
+                DraftForm(app: app, platform: platform) { versions.insert($0, at: 0) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func versionSections(for platform: AppBuild.Platform) -> some View {
+        let selected = $versions.filter { $0.wrappedValue.platform == platform }
+        let groups = Dictionary(grouping: selected, by: \.wrappedValue.stage)
+        if let upcoming = groups[.upcoming]?.first {
+            Section("Upcoming Version") { versionLink(upcoming) }
+        } else if !loading && error == nil {
+            Section("Upcoming Version") {
+                Button("New Draft", systemImage: "plus") { creating = true }
+            }
+        }
+        if let current = groups[.current]?.first {
+            Section("Current Version") { versionLink(current) }
+        }
+        if let past = groups[.past] {
+            Section("Past Versions") {
+                ForEach(past) { versionLink($0) }
+            }
         }
     }
 
@@ -111,9 +137,12 @@ struct ReleasesView: View {
                 buildError = error.localizedDescription
             }
         }
+        if versions.isEmpty {
+            platforms.update(builds.compactMap(\.platform))
+        }
     }
 
-    private func load(selectPlatform: Bool = false) async {
+    private func load() async {
         loading = true
         defer { loading = false }
         error = nil
@@ -130,17 +159,10 @@ struct ReleasesView: View {
                 self.error = error.localizedDescription
             }
         }
-        if selectPlatform {
-            platform = preferredPlatform(in: versions.compactMap(\.platform))
+        if !versions.isEmpty {
+            platforms.update(versions.compactMap(\.platform))
         }
         await loadBuilds()
-        if selectPlatform && versions.isEmpty {
-            platform = preferredPlatform(in: builds.compactMap(\.platform))
-        }
-    }
-
-    private func preferredPlatform(in available: [AppBuild.Platform]) -> AppBuild.Platform {
-        AppBuild.Platform.allCases.first(where: available.contains) ?? .iOS
     }
 }
 

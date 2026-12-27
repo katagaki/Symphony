@@ -3,7 +3,7 @@ import SwiftUI
 struct StoreBuildsView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
-    @Binding var platform: AppBuild.Platform
+    @Binding var platforms: StorePlatforms
     @Binding var builds: [StoreBuild]
     let load: () async -> Void
     @Binding var error: String?
@@ -17,13 +17,15 @@ struct StoreBuildsView: View {
         let results = builds.filter { search.isEmpty || $0.summary.localizedCaseInsensitiveContains(search) }
         let groups = Dictionary(grouping: results, by: \.platform)
         List {
-            if !auth.isDemoMode {
+            if !auth.isDemoMode && platforms.selected != nil {
                 Button("Upload Build", systemImage: "square.and.arrow.up") { upload = true }
             }
-            if uploaded == platform { Text("Upload complete. Refresh after Apple finishes processing.") }
+            if let uploaded, uploaded == platforms.selected {
+                Text("Upload complete. Refresh after Apple finishes processing.")
+            }
             if busy { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
-            if let selected = groups[platform] {
+            if let platform = platforms.selected, let selected = groups[platform] {
                 buildRows(selected)
             } else if groups[nil] == nil && search.isEmpty && !busy && error == nil {
                 Text("No uploaded builds").foregroundStyle(.secondary)
@@ -32,7 +34,7 @@ struct StoreBuildsView: View {
                 Section("Unknown Platform") { buildRows(unknown) }
             }
         }
-        .modifier(StorePlatformBar(selection: $platform))
+        .modifier(StorePlatformBar(platforms: $platforms))
         .navigationTitle("Uploaded Builds")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search)
@@ -40,8 +42,8 @@ struct StoreBuildsView: View {
         .navigationBarBackButtonHidden(busy)
         .refreshable { await load() }
         .sheet(isPresented: $upload) {
-            StoreUploadView(app: app, platform: platform) { target in
-                platform = target
+            StoreUploadView(app: app, platforms: platforms) { target in
+                platforms.selected = target
                 uploaded = target
             }
         }
