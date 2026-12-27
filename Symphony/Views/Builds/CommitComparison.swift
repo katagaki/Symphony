@@ -71,7 +71,7 @@ struct CommitComparison: View {
         commits = []
         do {
             let repo = repository
-            let client = ProviderClient.github(repo, token: try KeychainService.load(for: .githubToken) ?? "")
+            let client = ProviderClient.github(repo)
             var page = 1
             var entries: [Comparison.Entry] = []
             while true {

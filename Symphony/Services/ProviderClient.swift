@@ -4,8 +4,20 @@ struct ProviderClient {
     let base: String
     let token: String
     var session: URLSession = .shared
+    var github: GitHubSession? = nil
 
     func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
+        guard let github else { return try await send(path, method: method, body: body, token: token) }
+        let current = try await github.token() ?? ""
+        do {
+            return try await send(path, method: method, body: body, token: current)
+        } catch where Self.isUnauthorized(error) {
+            guard let renewed = try await github.refresh(replacing: current) else { throw error }
+            return try await send(path, method: method, body: body, token: renewed)
+        }
+    }
+
+    private func send(_ path: String, method: String, body: Data?, token: String) async throws -> Data {
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
@@ -56,7 +68,8 @@ struct ProviderClient {
     }
 
     static func isUnauthorized(_ error: Error) -> Bool {
-        (error as? HTTPFailure)?.status == 401
+        if case .sessionExpired? = error as? GitHubAuthorization.Failure { return true }
+        return (error as? HTTPFailure)?.status == 401
     }
 
     static func message(for error: Error, fallback: String.LocalizationValue) -> String? {
@@ -69,6 +82,10 @@ struct ProviderClient {
 
     func get<T: Decodable>(_ path: String) async throws -> T {
         try JSONDecoder().decode(T.self, from: await request(path))
+    }
+
+    static func github(_ repository: String? = nil) -> ProviderClient {
+        .init(base: "https://api.github.com" + (repository.map { "/repos/" + $0 } ?? ""), token: "", github: .shared)
     }
 
     static func github(_ repository: String, token: String) -> ProviderClient {

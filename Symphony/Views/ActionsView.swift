@@ -86,7 +86,7 @@ struct ActionsView: View {
             .navigationDestination(for: String.self) { repo in
                 RepositoryWorkflows(
                     name: repo,
-                    client: demo ? nil : .github(repo, token: token),
+                    client: demo ? nil : .github(repo),
                     recent: Binding(get: { history[repo] ?? [:] }, set: { history[repo] = $0 })
                 )
             }
@@ -98,8 +98,7 @@ struct ActionsView: View {
                     return
                 }
                 do {
-                    guard let saved = try KeychainService.load(for: .githubToken) else { return }
-                    token = saved
+                    guard try GitHubSession.shared.restore() != nil else { return }
                     signedIn = true
                     name = repository
                     await listRepositories()
@@ -143,12 +142,6 @@ struct ActionsView: View {
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .refreshable { await listRepositories() }
-        .task(id: token) {
-            guard !demo, !token.isEmpty, login == nil else { return }
-            let client = ProviderClient(base: "https://api.github.com", token: token)
-            let profile: Profile? = try? await client.get("/user")
-            if !Task.isCancelled { login = profile?.login }
-        }
         .toolbar {
             ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
                 ServiceAccountMenu(signOut: disconnect) {
@@ -161,7 +154,7 @@ struct ActionsView: View {
 
     private func disconnect() {
         login = nil
-        KeychainService.delete(for: .githubToken)
+        GitHubSession.shared.clear()
         repository = ""
         name = ""
         token = ""
@@ -202,8 +195,7 @@ struct ActionsView: View {
                 code = challenge
                 let credential = try await auth.authorize(challenge) { UIApplication.shared.applicationState == .active }
                 try Task.checkCancellation()
-                try KeychainService.save(credential, for: .githubToken)
-                token = credential
+                try GitHubSession.shared.save(credential)
                 signedIn = true
                 repository = ""
                 code = nil
@@ -226,7 +218,8 @@ struct ActionsView: View {
         defer { loading = false }
         error = nil
         do {
-            let client = ProviderClient(base: "https://api.github.com", token: token)
+            let client = ProviderClient.github()
+            await loadProfile()
             var page = 1
             var all: [Repository] = []
             while true {
@@ -253,7 +246,7 @@ struct ActionsView: View {
         do {
             let client = ProviderClient.github(name, token: token)
             let _: Workflows = try await client.get("/actions/workflows?per_page=1")
-            try KeychainService.save(token, for: .githubToken)
+            try GitHubSession.shared.save(.init(accessToken: token))
             signedIn = true
             repository = name
             repositories = [name]
@@ -261,6 +254,12 @@ struct ActionsView: View {
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
     }
 }
+    private func loadProfile() async {
+        guard login == nil else { return }
+        let profile: Profile? = try? await ProviderClient.github().get("/user")
+        login = profile?.login
+    }
+
 
 private struct GitHubCodeBanner: View {
     let code: GitHubAuthorization.Code?
@@ -272,6 +271,7 @@ private struct GitHubCodeBanner: View {
             title: "GitHub Actions",
             message: "Enter this code on GitHub, then return to Forge.",
             showsToolbar: true
+            await loadProfile()
         ) {
             if let code {
                 Text(code.user_code)

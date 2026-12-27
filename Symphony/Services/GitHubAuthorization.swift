@@ -11,8 +11,16 @@ struct GitHubAuthorization {
 
     private struct Response: Decodable {
         let access_token: String?
+        let refresh_token: String?
+        let expires_in: Int?
         let error: String?
         let interval: Int?
+
+        var credential: GitHubSession.Credential? {
+            guard let access_token, !access_token.isEmpty else { return nil }
+            return .init(accessToken: access_token, refreshToken: refresh_token,
+                         expiresAt: expires_in.map { .now + TimeInterval($0) })
+        }
     }
 
     static var configured: GitHubAuthorization? {
@@ -28,7 +36,7 @@ struct GitHubAuthorization {
         try await post("device/code", ["scope": "repo"])
     }
 
-    func authorize(_ code: Code, isActive: () -> Bool = { true }) async throws -> String {
+    func authorize(_ code: Code, isActive: () -> Bool = { true }) async throws -> GitHubSession.Credential {
         let deadline = ContinuousClock.now + .seconds(code.expires_in)
         var interval = max(1, code.interval)
         var interruptions = 0
@@ -54,7 +62,7 @@ struct GitHubAuthorization {
                 default: throw error
                 }
             }
-            if let token = result.access_token, !token.isEmpty { return token }
+            if let credential = result.credential { return credential }
             switch result.error {
             case "authorization_pending": continue
             case "slow_down": interval = max(interval + 5, result.interval ?? 0)
@@ -64,13 +72,23 @@ struct GitHubAuthorization {
         throw Failure.expired
     }
 
+    func refresh(_ token: String) async throws -> GitHubSession.Credential {
+        let result: Response = try await post("oauth/access_token", [
+            "grant_type": "refresh_token",
+            "refresh_token": token
+        ])
+        guard let credential = result.credential else { throw failure(result) }
+        return credential
+    }
+
     enum Failure: LocalizedError {
-        case expired, denied, unknown
+        case expired, denied, sessionExpired, unknown
 
         var errorDescription: String? {
             switch self {
             case .expired: String(localized: "This code expired. Sign in again to get a new code.")
             case .denied: String(localized: "GitHub access was denied.")
+            case .sessionExpired: String(localized: "Your session expired. Sign in again.")
             case .unknown: String(localized: "Sign-in failed")
             }
         }
@@ -80,6 +98,7 @@ struct GitHubAuthorization {
         switch response.error {
         case "expired_token": .expired
         case "access_denied": .denied
+        case "bad_refresh_token": .sessionExpired
         default: .unknown
         }
     }
