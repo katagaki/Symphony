@@ -33,9 +33,20 @@ private struct AppStoreSetupSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Onboarding.Description")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    VStack(spacing: 12) {
+                        Image(decorative: "ForgeAnvil")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 128, height: 128)
+                            .foregroundStyle(.tint)
+                        Text("Onboarding.Description")
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(.init())
                 }
                 .listRowBackground(Color.clear)
                 .listSectionSpacing(.zero)

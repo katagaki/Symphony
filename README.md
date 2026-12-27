@@ -1,4 +1,4 @@
-# Conductor
+# Forge
 
 Manage App Store releases, Xcode Cloud builds, Google Play tracks and GitHub Actions on iPhone and iPad.
 

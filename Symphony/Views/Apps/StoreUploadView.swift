@@ -34,7 +34,7 @@ struct StoreUploadView: View {
                 } header: {
                     Text(app.attributes.name)
                 } footer: {
-                    Text("Enter the version and build number from the signed file. Keep Conductor open until upload finishes.")
+                    Text("Enter the version and build number from the signed file. Keep Forge open until upload finishes.")
                 }
                 .keyboardType(.numbersAndPunctuation)
                 if busy { ProgressView(value: progress) }

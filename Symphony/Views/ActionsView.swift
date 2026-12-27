@@ -270,7 +270,7 @@ private struct GitHubCodeBanner: View {
         SignInBanner(
             image: "GitHubActionsMark",
             title: "GitHub Actions",
-            message: "Enter this code on GitHub, then return to Conductor."
+            message: "Enter this code on GitHub, then return to Forge."
         ) {
             if let code {
                 Text(code.user_code)
