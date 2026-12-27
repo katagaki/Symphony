@@ -41,11 +41,11 @@ struct AccountsView: View {
                     ServiceLabel(service: .googlePlay)
                 }
                 Section {
-                    if authManager.isDemoMode || gitHub.signedIn {
+                    if authManager.isDemoMode {
+                        Text("Demo Mode")
+                    } else if gitHub.signedIn {
                         Text(gitHub.login.map { "@" + $0 } ?? "GitHub")
-                        if !authManager.isDemoMode {
-                            signOutButton(.actions).disabled(gitHub.loading)
-                        }
+                        signOutButton(.actions).disabled(gitHub.loading)
                     } else if gitHub.restoring {
                         ProgressView()
                     } else {
