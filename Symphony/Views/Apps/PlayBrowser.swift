@@ -127,6 +127,7 @@ struct PlayBrowser<Detail: View>: View {
         .navigationTitle("Apps.Title")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
                 ServiceAccountMenu(signOut: disconnect) {
                     Label(authorization?.user?.profile?.email ?? "Google Play", systemImage: "checkmark")

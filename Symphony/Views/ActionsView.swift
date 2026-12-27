@@ -86,7 +86,7 @@ struct ActionsView: View {
             .navigationDestination(for: String.self) { repo in
                 RepositoryWorkflows(
                     name: repo,
-                    client: demo ? nil : .github(repo, token: token),
+                    client: demo ? nil : .github(repo),
                     recent: Binding(get: { history[repo] ?? [:] }, set: { history[repo] = $0 })
                 )
             }
@@ -98,8 +98,7 @@ struct ActionsView: View {
                     return
                 }
                 do {
-                    guard let saved = try KeychainService.load(for: .githubToken) else { return }
-                    token = saved
+                    guard try GitHubSession.shared.restore() != nil else { return }
                     signedIn = true
                     name = repository
                     await listRepositories()
@@ -115,18 +114,23 @@ struct ActionsView: View {
             if visible.isEmpty && filter.isEmpty && !loading {
                 Button("Shared.Retry") { Task { await listRepositories() } }
             }
-            ForEach(visible, id: \.self) { repo in
-                NavigationLink(value: repo) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "book.closed")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(repo.split(separator: "/").last.map(String.init) ?? repo).font(.headline)
-                            Text(repo).font(.caption).foregroundStyle(.secondary)
+            ForEach(sections(of: visible), id: \.owner) { section in
+                Section {
+                    ForEach(section.repositories, id: \.self) { repo in
+                        NavigationLink(value: repo) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(repo.split(separator: "/").last.map(String.init) ?? repo).font(.headline)
+                                Text(repo).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
-                    .padding(.vertical, 4)
+                } header: {
+                    if section.owner == login {
+                        Text("Personal")
+                    } else {
+                        Text(verbatim: section.owner)
+                    }
                 }
             }
         }
@@ -143,12 +147,6 @@ struct ActionsView: View {
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .refreshable { await listRepositories() }
-        .task(id: token) {
-            guard !demo, !token.isEmpty, login == nil else { return }
-            let client = ProviderClient(base: "https://api.github.com", token: token)
-            let profile: Profile? = try? await client.get("/user")
-            if !Task.isCancelled { login = profile?.login }
-        }
         .toolbar {
             ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
                 ServiceAccountMenu(signOut: disconnect) {
@@ -159,9 +157,18 @@ struct ActionsView: View {
         }
     }
 
+    private func sections(of repositories: [String]) -> [(owner: String, repositories: [String])] {
+        Dictionary(grouping: repositories) { String($0.prefix { $0 != "/" }) }
+            .map { (owner: $0.key, repositories: $0.value) }
+            .sorted {
+                if ($0.owner == login) != ($1.owner == login) { return $0.owner == login }
+                return $0.owner.localizedStandardCompare($1.owner) == .orderedAscending
+            }
+    }
+
     private func disconnect() {
         login = nil
-        KeychainService.delete(for: .githubToken)
+        GitHubSession.shared.clear()
         repository = ""
         name = ""
         token = ""
@@ -202,8 +209,7 @@ struct ActionsView: View {
                 code = challenge
                 let credential = try await auth.authorize(challenge) { UIApplication.shared.applicationState == .active }
                 try Task.checkCancellation()
-                try KeychainService.save(credential, for: .githubToken)
-                token = credential
+                try GitHubSession.shared.save(credential)
                 signedIn = true
                 repository = ""
                 code = nil
@@ -216,8 +222,10 @@ struct ActionsView: View {
 
     private func listRepositories() async {
         if demo {
-            repositories = DemoData.apps.map {
-                "yorigami/" + $0.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
+            login = "yorigami"
+            repositories = DemoData.apps.enumerated().map { index, app in
+                (index.isMultiple(of: 2) ? "yorigami/" : "yorigami-labs/")
+                    + app.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
             }.sorted()
             return
         }
@@ -226,7 +234,8 @@ struct ActionsView: View {
         defer { loading = false }
         error = nil
         do {
-            let client = ProviderClient(base: "https://api.github.com", token: token)
+            let client = ProviderClient.github()
+            await loadProfile()
             var page = 1
             var all: [Repository] = []
             while true {
@@ -245,6 +254,12 @@ struct ActionsView: View {
         }
     }
 
+    private func loadProfile() async {
+        guard login == nil else { return }
+        let profile: Profile? = try? await ProviderClient.github().get("/user")
+        login = profile?.login
+    }
+
     private func connect() async {
         guard !loading else { return }
         loading = true
@@ -253,9 +268,10 @@ struct ActionsView: View {
         do {
             let client = ProviderClient.github(name, token: token)
             let _: Workflows = try await client.get("/actions/workflows?per_page=1")
-            try KeychainService.save(token, for: .githubToken)
+            try GitHubSession.shared.save(.init(accessToken: token))
             signedIn = true
             repository = name
+            await loadProfile()
             repositories = [name]
             path.append(name)
         } catch { self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.") }
@@ -270,7 +286,8 @@ private struct GitHubCodeBanner: View {
         SignInBanner(
             image: "GitHubActionsMark",
             title: "GitHub Actions",
-            message: "Enter this code on GitHub, then return to Forge."
+            message: "Enter this code on GitHub, then return to Forge.",
+            showsToolbar: true
         ) {
             if let code {
                 Text(code.user_code)
@@ -297,10 +314,10 @@ private struct GitHubCodeBanner: View {
                 ProgressView()
             }
         }
-        .overlay(alignment: .topTrailing) {
-            Button(role: .cancel) { cancel() }
-                .buttonStyle(.glass)
-                .padding()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .cancel) { cancel() }
+            }
         }
     }
 }
