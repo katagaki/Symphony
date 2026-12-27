@@ -1,148 +1,66 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "srgb:0.61859,0.92483,0.50061,1.00000",
-      "srgb:0.00917,0.61365,0.14730,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 1
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.3
-      }
-    }
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.26275,0.30196,0.38039,1"
   },
-  "groups" : [
+  "groups": [
     {
-      "blur-material" : 0.5,
-      "layers" : [
+      "name": "Face",
+      "layers": [
         {
-          "fill-specializations" : [
+          "image-name": "Face.svg",
+          "glass": true,
+          "name": "Face",
+          "fill-specializations": [
             {
-              "value" : {
-                "solid" : "srgb:0.85550,1.00000,0.52750,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "srgb:0.53685,0.90990,0.31082,1.00000"
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1,1,1,1"
               }
             }
-          ],
-          "image-name" : "Conductor.004.png",
-          "name" : "Conductor.004"
+          ]
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "specular": true,
+      "blur-material": 0.6,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.46
       },
-      "translucency-specializations" : [
-        {
-          "value" : {
-            "enabled" : true,
-            "value" : 0.8
-          }
-        },
-        {
-          "appearance" : "dark",
-          "value" : {
-            "enabled" : true,
-            "value" : 0.6
-          }
-        },
-        {
-          "appearance" : "tinted",
-          "value" : {
-            "enabled" : true,
-            "value" : 1
-          }
-        }
-      ]
-    },
-    {
-      "hidden" : true,
-      "layers" : [
-        {
-          "image-name" : "Conductor.005.png",
-          "name" : "Conductor.005"
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      "translucency": {
+        "enabled": true,
+        "value": 0.45
       }
     },
     {
-      "blur-material-specializations" : [
+      "name": "Anvil",
+      "layers": [
         {
-          "value" : 0.08
-        },
-        {
-          "appearance" : "tinted",
-          "value" : 0.08
+          "image-name": "Anvil.svg",
+          "glass": true,
+          "name": "Anvil",
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.70588,0.77647,0.90980,0.7208"
+              }
+            }
+          ]
         }
       ],
-      "hidden" : false,
-      "layers" : [
-        {
-          "image-name" : "Conductor.006.png",
-          "name" : "Conductor.006",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow" : {
-        "kind" : "layer-color",
-        "opacity" : 1
+      "specular": true,
+      "blur-material": 0.12,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.46
       },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.85
-      }
-    },
-    {
-      "hidden" : false,
-      "layers" : [
-        {
-          "image-name" : "Conductor.010.png",
-          "name" : "Conductor.010",
-          "position" : {
-            "scale" : 0.44,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      "translucency": {
+        "enabled": true,
+        "value": 0.45
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
-    "squares" : "shared"
+  "supported-platforms": {
+    "squares": "shared"
   }
 }

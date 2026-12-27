@@ -3,34 +3,17 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @State private var draft = APIKeyDraft()
-    @State private var gearRotation: Double = 0
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        ZStack {
-                            Image("ConductorGear")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                                .rotationEffect(.degrees(gearRotation))
-                                .onAppear {
-                                    withAnimation(
-                                        .linear(duration: 30)
-                                        .repeatForever(autoreverses: false)
-                                    ) {
-                                        gearRotation = 360
-                                    }
-                                }
-                            Image("ConductorApp")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 128, height: 128)
-                                .foregroundStyle(.tint)
-                        }
+                        Image(decorative: "ForgeAnvil")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 128, height: 128)
+                            .foregroundStyle(.tint)
                         Text("Onboarding.Description")
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
