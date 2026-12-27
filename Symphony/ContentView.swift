@@ -8,8 +8,8 @@
 import SwiftUI
 
 private enum ServiceTab: String, CaseIterable {
-    case appStore = "App Store"
-    case googlePlay = "Google Play"
+    case appStore = "iOS"
+    case googlePlay = "Android"
     case actions = "Actions"
 
     var image: String {
