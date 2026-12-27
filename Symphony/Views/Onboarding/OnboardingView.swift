@@ -2,6 +2,31 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AuthenticationManager.self) private var authManager
+    @State private var showingSetup = false
+
+    var body: some View {
+        SignInBanner(
+            image: "AppStoreConnectLogo",
+            title: "App Store Connect",
+            message: "Connect your account to manage Xcode Cloud builds and App Store releases."
+        ) {
+            Button("Set Up") {
+                authManager.validationError = nil
+                showingSetup = true
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(.blue)
+        }
+        .sheet(isPresented: $showingSetup) {
+            AppStoreSetupSheet()
+        }
+    }
+}
+
+private struct AppStoreSetupSheet: View {
+    @Environment(AuthenticationManager.self) private var authManager
+    @Environment(\.dismiss) private var dismiss
     @State private var draft = APIKeyDraft()
 
     var body: some View {
@@ -23,7 +48,22 @@ struct OnboardingView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(.init())
                 }
+                .listRowBackground(Color.clear)
                 .listSectionSpacing(.zero)
+
+                Section {
+                    Button {
+                        authManager.enterDemoMode()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("Onboarding.DemoMode")
+                            Spacer()
+                        }
+                    }
+                } footer: {
+                    Text("Onboarding.DemoModeFooter")
+                }
 
                 APIKeyFields(draft: $draft)
 
@@ -59,23 +99,17 @@ struct OnboardingView: View {
                     }
                     .disabled(!draft.isComplete || authManager.isValidating)
                 }
-
-                Section {
-                    Button {
-                        authManager.enterDemoMode()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Text("Onboarding.DemoMode")
-                            Spacer()
-                        }
-                    }
-                } footer: {
-                    Text("Onboarding.DemoModeFooter")
+            }
+            .disabled(authManager.isValidating)
+            .navigationTitle("App Store Connect")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
+                        .disabled(authManager.isValidating)
                 }
             }
-            .navigationTitle("Onboarding.Title")
             .toolbarTitleDisplayMode(.inline)
         }
+        .interactiveDismissDisabled(authManager.isValidating)
     }
 }

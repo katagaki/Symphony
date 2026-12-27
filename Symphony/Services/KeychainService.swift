@@ -8,6 +8,7 @@ nonisolated enum KeychainService {
         case issuerID = "issuer_id"
         case keyID = "key_id"
         case privateKey = "private_key"
+        case githubToken = "github_token"
         case accounts = "accounts"
         case selectedAccount = "selected_account"
     }
@@ -64,7 +65,7 @@ nonisolated enum KeychainService {
     }
 
     nonisolated static func deleteAll() {
-        for key in Key.allCases {
+        for key in Key.allCases where key != .githubToken {
             delete(for: key)
         }
     }

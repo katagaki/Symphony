@@ -5,8 +5,12 @@
 	};
 	objectVersion = 77;
 	objects = {
+		AC0000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google/GoogleSignIn-iOS"; requirement = {kind = upToNextMajorVersion; minimumVersion = 9.2.0; }; };
+		AC0000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = AC0000000000000000000001; productName = GoogleSignIn; };
+		AC0000000000000000000003 = {isa = PBXBuildFile; productRef = AC0000000000000000000002; };
 
 /* Begin PBXFileReference section */
+		AC0000000000000000000004 /* OAuth.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = OAuth.xcconfig; sourceTree = "<group>"; };
 		E461B4AC2F60D02800A06448 /* Symphony.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Symphony.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC0000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -32,6 +37,7 @@
 		E461B4A32F60D02800A06448 = {
 			isa = PBXGroup;
 			children = (
+				AC0000000000000000000004 /* OAuth.xcconfig */,
 				E461B4AE2F60D02800A06448 /* Symphony */,
 				E461B4AD2F60D02800A06448 /* Products */,
 			);
@@ -65,6 +71,7 @@
 			);
 			name = Symphony;
 			packageProductDependencies = (
+				AC0000000000000000000002,
 			);
 			productName = Symphony;
 			productReference = E461B4AC2F60D02800A06448 /* Symphony.app */;
@@ -101,6 +108,7 @@
 			);
 			mainGroup = E461B4A32F60D02800A06448;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (AC0000000000000000000001,);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E461B4AD2F60D02800A06448 /* Products */;
 			projectDirPath = "";
@@ -255,6 +263,7 @@
 		};
 		E461B4B82F60D02900A06448 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = AC0000000000000000000004 /* OAuth.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -263,6 +272,7 @@
 				DEVELOPMENT_TEAM = YYM4Z6MU8F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = OAuth.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Forge;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -276,7 +286,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.1;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tsubuzaki.Symphony;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -291,6 +301,7 @@
 		};
 		E461B4B92F60D02900A06448 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = AC0000000000000000000004 /* OAuth.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -299,6 +310,7 @@
 				DEVELOPMENT_TEAM = YYM4Z6MU8F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = OAuth.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Forge;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -312,7 +324,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.1;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tsubuzaki.Symphony;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

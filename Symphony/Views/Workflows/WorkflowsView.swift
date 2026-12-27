@@ -107,6 +107,16 @@ struct WorkflowsView: View {
         }
         .animation(.smooth, value: manager?.isShowingStaleData == true)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    ReleasesView(app: app)
+                } label: {
+                    Label("Releases", systemImage: "shippingbox")
+                        .labelStyle(.titleOnly)
+                }
+            }
+        }
         .alert(
             "Workflows.FailedToUpdate",
             isPresented: Binding(
@@ -196,7 +206,12 @@ struct WorkflowsView: View {
                 let isExpanded = expandedWorkflows.contains(workflow.id)
                 let visibleBuilds = isExpanded ? builds : Array(builds.prefix(initialBuildCount))
                 ForEach(visibleBuilds) { buildRun in
-                    NavigationLink(value: BuildRunRoute(app: app, buildRun: buildRun)) {
+                    let previous = builds.filter { candidate in
+                        (candidate.attributes.number ?? 0) < (buildRun.attributes.number ?? 0)
+                            && candidate.attributes.sourceCommit?.commitSha != nil
+                            && candidate.relationships?.sourceBranchOrTag?.data?.id == buildRun.relationships?.sourceBranchOrTag?.data?.id
+                    }
+                    NavigationLink(value: BuildRunRoute(app: app, buildRun: buildRun, previous: previous)) {
                         HStack(spacing: 16) {
                             BuildStatusIcon(
                                 progress: buildRun.attributes.executionProgress,

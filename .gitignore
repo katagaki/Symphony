@@ -1,3 +1,5 @@
 xcuserdata/
 **/xcshareddata/xcodecloud/
 *.xcuserstate
+
+/OAuth.generated.xcconfig

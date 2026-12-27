@@ -42,7 +42,6 @@ struct AppsListView: View {
     @State private var forceRefreshIcons = false
     @State private var showAccounts = ScreenshotScreen.current == .accounts
     @State private var showTeamID = false
-    @State private var showDemoAccountsAlert = false
     @AppStorage("appsViewMode") private var viewMode: AppsViewMode = .list
     @Environment(\.openURL) private var openURL
 
@@ -148,11 +147,6 @@ struct AppsListView: View {
         .sheet(isPresented: $showAccounts) {
             AccountsView()
         }
-        .alert("Demo.AccountsUnavailable.Title", isPresented: $showDemoAccountsAlert) {
-            Button("Shared.OK", role: .cancel) {}
-        } message: {
-            Text("Demo.AccountsUnavailable.Message")
-        }
         .sheet(isPresented: $showTeamID) {
             TeamIDView()
         }
@@ -198,15 +192,6 @@ struct AppsListView: View {
                     Label("TeamID.MenuItem", systemImage: "person.2.badge.key")
                 }
             }
-            Button(role: .destructive) {
-                authManager.signOut()
-            } label: {
-                if authManager.isDemoMode {
-                    Label("Shared.ExitDemoMode", systemImage: "rectangle.portrait.and.arrow.right")
-                } else {
-                    Label("Shared.SignOut", systemImage: "rectangle.portrait.and.arrow.right")
-                }
-            }
             Divider()
             Button {
                 openURL(URL(string: "https://github.com/katagaki/Symphony")!)
@@ -219,33 +204,21 @@ struct AppsListView: View {
     }
 
     private var accountMenu: some View {
-        Menu {
-            if !authManager.isDemoMode {
-                Section {
-                    ForEach(authManager.accounts) { account in
-                        Button {
-                            authManager.selectAccount(account)
-                        } label: {
-                            if account.id == authManager.selectedAccount?.id {
-                                Label(account.name, systemImage: "checkmark")
-                            } else {
-                                Text(account.name)
-                            }
+        ServiceAccountMenu(signOut: authManager.signOut) {
+            Section {
+                ForEach(authManager.accounts) { account in
+                    Button {
+                        authManager.selectAccount(account)
+                    } label: {
+                        if account.id == authManager.selectedAccount?.id {
+                            Label(account.name, systemImage: "checkmark")
+                        } else {
+                            Text(account.name)
                         }
                     }
                 }
             }
-            Section {
-                Button("Accounts.Manage") {
-                    if authManager.isDemoMode {
-                        showDemoAccountsAlert = true
-                    } else {
-                        showAccounts = true
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "person.crop.circle")
+            Button("Accounts.Manage") { showAccounts = true }
         }
     }
 

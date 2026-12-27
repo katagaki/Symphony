@@ -6,6 +6,7 @@
 //
 
 import AppIntents
+import GoogleSignIn
 import SwiftUI
 
 @main
@@ -27,6 +28,9 @@ struct SymphonyApp: App {
         WindowGroup {
             ContentView()
                 .environment(authManager)
+                .onOpenURL { url in
+                    if PlayAuthorization.configured { _ = GIDSignIn.sharedInstance.handle(url) }
+                }
         }
     }
 }

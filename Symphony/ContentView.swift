@@ -7,6 +7,20 @@
 
 import SwiftUI
 
+private enum ServiceTab: String, CaseIterable {
+    case appStore = "App Store"
+    case googlePlay = "Google Play"
+    case actions = "Actions"
+
+    var image: String {
+        switch self {
+        case .appStore: "AppStoreMark"
+        case .googlePlay: "GooglePlayMark"
+        case .actions: "GitHubActionsMark"
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -15,18 +29,38 @@ struct ContentView: View {
     @State private var path = ScreenshotScreen.current?.path ?? NavigationPath()
     @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
     @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
+    @State private var tab = ServiceTab.appStore
 
     var body: some View {
-        Group {
-            if authManager.isAuthenticated {
-                if horizontalSizeClass == .regular {
-                    splitView
-                } else {
-                    stackView
+        TabView(selection: $tab) {
+            ForEach(ServiceTab.allCases, id: \.self) { service in
+                Tab(service.rawValue, image: service.image, value: service) {
+                    Group {
+                        switch service {
+                        case .appStore:
+                            appleContent
+                                .id(authManager.selectedAccountID)
+                        case .googlePlay:
+                            PlayView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
+                        case .actions:
+                            ActionsView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
+                        }
+                    }
+                    .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)
                 }
-            } else {
-                OnboardingView()
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if horizontalSizeClass == .regular {
+                servicePicker
+            }
+        }
+        .onChange(of: authManager.selectedAccountID) {
+            path = NavigationPath()
+            selectedApp = nil
+            detailPath = NavigationPath()
         }
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active {
@@ -35,12 +69,70 @@ struct ContentView: View {
         }
         .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in
             guard let app, authManager.isAuthenticated else { return }
+            tab = .appStore
             if horizontalSizeClass == .regular {
                 selectedApp = app
             } else {
                 path = NavigationPath([app])
             }
             IntentNavigator.shared.pendingApp = nil
+        }
+    }
+
+    private var servicePicker: some View {
+        ViewThatFits(in: .horizontal) {
+            serviceButtons(showTitles: true)
+            serviceButtons(showTitles: false)
+        }
+        .padding(3)
+        .glassEffect()
+        .padding(.vertical, 4)
+    }
+
+    private func serviceButtons(showTitles: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(ServiceTab.allCases, id: \.self) { service in
+                Button {
+                    tab = service
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(service.image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                        if showTitles { Text(service.rawValue) }
+                    }
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(tab == service ? Color.accentColor : .primary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .contentShape(Capsule())
+                    .background {
+                        if tab == service {
+                            Capsule().fill(.quaternary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(service.rawValue)
+                .accessibilityAddTraits(tab == service ? .isSelected : [])
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var appleContent: some View {
+        Group {
+            if authManager.isAuthenticated {
+                if horizontalSizeClass == .regular {
+                    splitView
+                        .backgroundExtensionEffect()
+                } else {
+                    stackView
+                }
+            } else {
+                OnboardingView()
+            }
         }
     }
 
@@ -52,7 +144,7 @@ struct ContentView: View {
                         .navigationTransition(.zoom(sourceID: app.id, in: namespace))
                 }
                 .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun)
+                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                 }
         }
     }
@@ -75,7 +167,7 @@ struct ContentView: View {
                     }
                 }
                 .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun)
+                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                 }
             }
         }
