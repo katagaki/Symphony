@@ -32,30 +32,13 @@ struct ContentView: View {
     @State private var tab = ServiceTab.appStore
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(ServiceTab.allCases, id: \.self) { service in
-                Tab(service.rawValue, image: service.image, value: service) {
-                    Group {
-                        switch service {
-                        case .appStore:
-                            appleContent
-                                .id(authManager.selectedAccountID)
-                        case .googlePlay:
-                            PlayView(demo: authManager.isDemoMode)
-                                .id(authManager.isDemoMode)
-                        case .actions:
-                            ActionsView(demo: authManager.isDemoMode)
-                                .id(authManager.isDemoMode)
-                        }
-                    }
-                    .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)
-                }
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             if horizontalSizeClass == .regular {
                 servicePicker
+                    .frame(maxWidth: .infinity)
+                    .background(Color(uiColor: .systemGroupedBackground))
             }
+            tabs
         }
         .onChange(of: authManager.selectedAccountID) {
             path = NavigationPath()
@@ -76,6 +59,29 @@ struct ContentView: View {
                 path = NavigationPath([app])
             }
             IntentNavigator.shared.pendingApp = nil
+        }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            ForEach(ServiceTab.allCases, id: \.self) { service in
+                Tab(service.rawValue, image: service.image, value: service) {
+                    Group {
+                        switch service {
+                        case .appStore:
+                            appleContent
+                                .id(authManager.selectedAccountID)
+                        case .googlePlay:
+                            PlayView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
+                        case .actions:
+                            ActionsView(demo: authManager.isDemoMode)
+                                .id(authManager.isDemoMode)
+                        }
+                    }
+                    .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)
+                }
+            }
         }
     }
 
@@ -126,7 +132,6 @@ struct ContentView: View {
             if authManager.isAuthenticated {
                 if horizontalSizeClass == .regular {
                     splitView
-                        .backgroundExtensionEffect()
                 } else {
                     stackView
                 }
