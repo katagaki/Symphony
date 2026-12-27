@@ -166,6 +166,9 @@ final class AuthenticationManager {
     }
 
     private func loadFromKeychain() {
+        #if DEBUG && ATELIER_SCREENSHOTS
+        if ScreenshotScreen.current != nil { return }
+        #endif
         do {
             try readKeychain()
             keychainError = nil

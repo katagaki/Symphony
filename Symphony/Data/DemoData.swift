@@ -5,6 +5,37 @@ enum DemoData {
     // MARK: - Accounts
 
     /// Sample accounts for the App Store screenshots. They are never saved or used to sign in.
+    #if DEBUG && ATELIER_SCREENSHOTS
+    private static func sample(_ en: String, _ ja: String) -> String {
+        Locale.preferredLanguages.first?.hasPrefix("ja") == true ? ja : en
+    }
+
+    static let accounts: [Account] = [
+        Account(name: sample("Millennium", "ミレニアム"), issuerID: "demo-001", keyID: "SAMPLE0001", privateKey: ""),
+        Account(name: sample("Trinity Club", "トリニティ部活連合"), issuerID: "demo-002", keyID: "SAMPLE0002", privateKey: ""),
+        Account(name: sample("Abydos Office", "アビドス事務局"), issuerID: "demo-003", keyID: "SAMPLE0003", privateKey: ""),
+    ]
+
+    static let apps: [CiApp] = [
+        CiApp(id: "demo-app-xenon", attributes: .init(name: sample("Abydos Rail", "アビドス鉄道"), bundleId: "example.school.xenon")),
+        CiApp(id: "demo-app-amethyst", attributes: .init(name: sample("Tea Party", "ティーパーティー"), bundleId: "example.school.amethyst")),
+        CiApp(id: "demo-app-dahlia", attributes: .init(name: sample("Café Menu", "カフェの献立"), bundleId: "example.school.dahlia")),
+        CiApp(id: "demo-app-sirius", attributes: .init(name: sample("Star Club", "星空研究部"), bundleId: "example.school.sirius")),
+        CiApp(id: "demo-app-oboro", attributes: .init(name: sample("Club Radio", "放送部ラジオ"), bundleId: "example.school.oboro")),
+        CiApp(id: "demo-app-codezero", attributes: .init(name: sample("Game Lab", "ゲーム開発部"), bundleId: "example.school.codezero")),
+        CiApp(id: "demo-app-kailua", attributes: .init(name: sample("Harbor Map", "港の地図"), bundleId: "example.school.kailua")),
+    ]
+
+    static let iconNames: [String: String] = [
+        "example.school.xenon": "ClubRail",
+        "example.school.amethyst": "ClubTea",
+        "example.school.dahlia": "ClubCafe",
+        "example.school.sirius": "ClubAstronomy",
+        "example.school.oboro": "ClubRadio",
+        "example.school.codezero": "ClubGames",
+        "example.school.kailua": "ClubHarbor",
+    ]
+    #else
     static let accounts: [Account] = [
         Account(name: "Personal", issuerID: "demo-issuer-personal", keyID: "XXXXXXXXAB", privateKey: ""),
         Account(name: "Sparkle Apps", issuerID: "demo-issuer-sparkle", keyID: "XXXXXXXXCD", privateKey: ""),
@@ -23,10 +54,6 @@ enum DemoData {
         CiApp(id: "demo-app-kailua", attributes: .init(name: "Kailua", bundleId: "com.yorigami.kailua")),
     ]
 
-    static let playApps = apps.map {
-        PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
-    }
-
     // MARK: - Icon Names
 
     static let iconNames: [String: String] = [
@@ -38,6 +65,11 @@ enum DemoData {
         "com.yorigami.codezero": "App.CodeZero",
         "com.yorigami.kailua": "App.Kailua",
     ]
+    #endif
+
+    static let playApps = apps.map {
+        PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
+    }
 
     // MARK: - Workflows
 
@@ -370,7 +402,21 @@ enum DemoData {
         progress: ExecutionProgress = .complete,
         date: String, message: String
     ) -> CiBuildRun {
-        CiBuildRun(
+        #if DEBUG && ATELIER_SCREENSHOTS
+        let subject = switch message {
+        case "Add constellation search": sample("Find constellations by name", "星座の名前で検索")
+        case "Improve star map rendering": sample("Sharpen the night sky map", "夜空の地図を見やすく調整")
+        case "Add widget support": sample("Show the next club meeting", "次の部活予定を表示")
+        default: sample("Update the club schedule", "部活の予定を更新")
+        }
+        let author = sample("Himari", "ヒマリ")
+        let sha = String((id.utf8.map { String(format: "%02x", $0) }.joined() + String(repeating: "0", count: 40)).prefix(40))
+        #else
+        let subject = message
+        let author = "Demo User"
+        let sha = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(40))
+        #endif
+        return CiBuildRun(
             id: "demo-build-\(id)",
             attributes: .init(
                 number: number,
@@ -378,9 +424,9 @@ enum DemoData {
                 startedDate: progress == .pending ? nil : date,
                 finishedDate: progress == .complete ? date : nil,
                 sourceCommit: .init(
-                    commitSha: String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(40)),
-                    message: message,
-                    author: .init(displayName: "Demo User")
+                    commitSha: sha,
+                    message: subject,
+                    author: .init(displayName: author)
                 ),
                 executionProgress: progress,
                 completionStatus: status
