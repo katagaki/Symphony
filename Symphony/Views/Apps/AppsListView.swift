@@ -111,13 +111,6 @@ struct AppsListView: View {
         .animation(.smooth.speed(2.0), value: searchText)
         .navigationTitle("Apps.Title")
         .toolbar {
-            DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            if !isSidebar {
-                ToolbarSpacer(.fixed, placement: .bottomBar)
-                ToolbarItemGroup(placement: .bottomBar) {
-                    sortMenu
-                }
-            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Group {
                     if appsManager?.isRefreshing == true {
@@ -126,11 +119,11 @@ struct AppsListView: View {
                 }
             }
             .sharedBackgroundVisibility(.hidden)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                sortMenu
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             if isSidebar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    sortMenu
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     accountMenu
                     moreMenu
