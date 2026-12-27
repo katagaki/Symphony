@@ -109,7 +109,7 @@ struct ReleasesView: View {
             VersionNotes(app: app, version: version, builds: builds, buildError: buildError,
                          demoNotes: $demoNotes, hasPreviousRelease: hasPreviousRelease(item))
         } label: {
-            let name = Text(verbatim: item.summary)
+            let name = Text(verbatim: item.attributes.versionString)
             if item.stage == .past {
                 name.accessibilityValue(item.stateLabel)
             } else {
