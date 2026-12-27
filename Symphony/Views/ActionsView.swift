@@ -3,7 +3,7 @@ import SwiftUI
 struct ActionsView: View {
     @Environment(GitHubAccount.self) private var account
     @State private var filter = ""
-    @State private var path: [String] = []
+    @Binding var path: [String]
 
     var body: some View {
         NavigationStack(path: $path) {

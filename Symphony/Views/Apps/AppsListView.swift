@@ -10,6 +10,26 @@ enum AppSortOrder: CaseIterable {
         case .bundleId: return String(localized: "Apps.Sort.BundleID")
         }
     }
+
+    func filtered(_ apps: [CiApp], matching search: String) -> [CiApp] {
+        let key: KeyPath<CiApp.Attributes, String> = self == .name ? \.name : \.bundleId
+        return apps.filter {
+            search.isEmpty || $0.attributes.name.localizedCaseInsensitiveContains(search) ||
+                $0.attributes.bundleId.localizedCaseInsensitiveContains(search)
+        }.sorted {
+            $0.attributes[keyPath: key].localizedCaseInsensitiveCompare(
+                $1.attributes[keyPath: key]
+            ) == .orderedAscending
+        }
+    }
+
+    func filtered(_ apps: [PlayApp], matching search: String) -> [PlayApp] {
+        let key: KeyPath<PlayApp, String> = self == .name ? \.name : \.packageName
+        return apps.filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
+                $0.packageName.localizedCaseInsensitiveContains(search)
+        }.sorted { $0[keyPath: key].localizedCaseInsensitiveCompare($1[keyPath: key]) == .orderedAscending }
+    }
 }
 
 enum AppsViewMode: String, CaseIterable {
@@ -33,36 +53,15 @@ enum AppsViewMode: String, CaseIterable {
 
 struct AppsListView: View {
     let namespace: Namespace.ID
-    /// The app shown in the detail column, when the apps are a split view sidebar.
-    var selection: Binding<CiApp?>?
-    @Environment(AuthenticationManager.self) private var authManager
-    @State private var appsManager: AppsManager?
+    let appsManager: AppsManager?
     @State private var sortOrder: AppSortOrder = .name
     @State private var searchText = ""
     @State private var forceRefreshIcons = false
-    @State private var showTeamID = false
     @AppStorage("appsViewMode") private var viewMode: AppsViewMode = .list
     @Environment(\.openURL) private var openURL
 
-    /// The sidebar column reports a compact size class, so split mode is told apart by the selection.
-    private var isSidebar: Bool { selection != nil }
-
-    private var accountTaskID: String {
-        authManager.isDemoMode ? "demo" : (authManager.selectedAccountID?.uuidString ?? "none")
-    }
-
     private var filteredAndSortedApps: [CiApp] {
-        guard let apps = appsManager?.apps else { return [] }
-        let filtered = searchText.isEmpty ? apps : apps.filter {
-            $0.attributes.name.localizedCaseInsensitiveContains(searchText) ||
-            $0.attributes.bundleId.localizedCaseInsensitiveContains(searchText)
-        }
-        switch sortOrder {
-        case .name:
-            return filtered.sorted { $0.attributes.name.localizedCaseInsensitiveCompare($1.attributes.name) == .orderedAscending }
-        case .bundleId:
-            return filtered.sorted { $0.attributes.bundleId.localizedCaseInsensitiveCompare($1.attributes.bundleId) == .orderedAscending }
-        }
+        sortOrder.filtered(appsManager?.apps ?? [], matching: searchText)
     }
 
     var body: some View {
@@ -122,33 +121,8 @@ struct AppsListView: View {
                 sortMenu
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            if isSidebar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    AccountsButton()
-                    moreMenu
-                }
-            } else {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    AccountsButton()
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    moreMenu
-                }
-            }
-        }
-        .sheet(isPresented: $showTeamID) {
-            TeamIDView()
-        }
-        .task(id: accountTaskID) {
-            let manager: AppsManager
-            if authManager.isDemoMode {
-                manager = AppsManager(demoMode: true)
-            } else {
-                guard let api = authManager.api else { return }
-                manager = AppsManager(api: api, accountID: authManager.selectedAccount?.id.uuidString)
-            }
-            appsManager = manager
-            await manager.loadApps()
+            ToolbarItem(placement: .topBarLeading) { AccountsButton() }
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
     }
 
@@ -174,14 +148,6 @@ struct AppsListView: View {
             }
             .pickerStyle(.inline)
             Divider()
-            if !authManager.isDemoMode {
-                Button {
-                    showTeamID = true
-                } label: {
-                    Label("TeamID.MenuItem", systemImage: "person.2.badge.key")
-                }
-            }
-            Divider()
             Button {
                 openURL(URL(string: "https://github.com/katagaki/Symphony")!)
             } label: {
@@ -193,7 +159,7 @@ struct AppsListView: View {
     }
 
     private func appsList(manager: AppsManager) -> some View {
-        List(filteredAndSortedApps, selection: selection) { app in
+        List(filteredAndSortedApps) { app in
             NavigationLink(value: app) {
                 AppRowView(
                     app: app,
@@ -218,7 +184,7 @@ struct AppsListView: View {
                 spacing: 16
             ) {
                 ForEach(filteredAndSortedApps) { app in
-                    gridLink(app: app) {
+                    NavigationLink(value: app) {
                         VStack(spacing: 8) {
                             AppIconView(app: app, forceRefresh: forceRefreshIcons)
                                 .frame(width: 60, height: 60)
@@ -235,13 +201,6 @@ struct AppsListView: View {
                                 .foregroundStyle(.primary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, selection == nil ? 0 : 8)
-                        .background {
-                            if selection?.wrappedValue == app {
-                                RoundedRectangle(cornerRadius: 16)
-                                    .fill(.tint.opacity(0.2))
-                            }
-                        }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -254,19 +213,6 @@ struct AppsListView: View {
             forceRefreshIcons = true
             await manager.loadApps()
             forceRefreshIcons = false
-        }
-    }
-
-    @ViewBuilder
-    private func gridLink<Label: View>(app: CiApp, @ViewBuilder label: () -> Label) -> some View {
-        if let selection {
-            Button {
-                selection.wrappedValue = app
-            } label: {
-                label()
-            }
-        } else {
-            NavigationLink(value: app, label: label)
         }
     }
 }

@@ -35,7 +35,7 @@ struct AccountsView: View {
                     } else if play.loading {
                         ProgressView()
                     } else {
-                        SignInLink(service: .googlePlay)
+                        SignInLink(service: .googlePlay).labelStyle(.titleOnly)
                     }
                 } header: {
                     ServiceLabel(service: .googlePlay)
@@ -49,7 +49,7 @@ struct AccountsView: View {
                     } else if gitHub.restoring {
                         ProgressView()
                     } else {
-                        SignInLink(service: .actions)
+                        SignInLink(service: .actions).labelStyle(.titleOnly)
                     }
                 } header: {
                     ServiceLabel(service: .actions)
@@ -98,7 +98,7 @@ struct AccountsView: View {
                 }
             }
         } else if authManager.accounts.isEmpty {
-            SignInLink(service: .appStore)
+            SignInLink(service: .appStore).labelStyle(.titleOnly)
         } else {
             ForEach(authManager.accounts) { account in
                 Button {

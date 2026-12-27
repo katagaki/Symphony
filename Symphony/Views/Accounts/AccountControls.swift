@@ -5,11 +5,13 @@ extension EnvironmentValues {
 }
 
 struct AccountsButton: View {
+    @Environment(PlayPublishingSession.self) private var publishing
     @Environment(\.accountsPresented) private var accountsPresented
 
     var body: some View {
         Button("Accounts.Title", systemImage: "person.crop.circle") { accountsPresented.wrappedValue = true }
             .labelStyle(.iconOnly)
+            .disabled(publishing.locked)
     }
 }
 
@@ -32,7 +34,7 @@ struct SignInLink: View {
     @State private var presented = false
 
     var body: some View {
-        Button("Sign In…") { presented = true }
+        Button("Sign In…", systemImage: "person.crop.circle.badge.plus") { presented = true }
             .accessibilityHint(Text(service.rawValue))
             .sheet(isPresented: $presented) {
                 SignInSheet(service: service)

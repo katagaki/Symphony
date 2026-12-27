@@ -9,7 +9,7 @@ struct OnboardingView: View {
                 message: "Connect your account to manage Xcode Cloud builds and App Store releases.",
                 showsToolbar: true
             ) {
-                SignInLink(service: .appStore)
+                SignInLink(service: .appStore).labelStyle(.titleOnly)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .tint(.blue)

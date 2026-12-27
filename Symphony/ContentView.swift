@@ -23,182 +23,235 @@ enum ServiceTab: String, CaseIterable, Identifiable {
     }
 }
 
+enum SidebarItem: Hashable {
+    case app(CiApp)
+    case play(PlayApp)
+    case repository(String)
+}
+
+private struct ServiceNavigation {
+    var tab = ServiceTab.appStore
+    var app: CiApp? = ScreenshotScreen.current?.app
+    var playApp: PlayApp?
+    var repositories: [String] = []
+
+    var selection: SidebarItem? {
+        get {
+            switch tab {
+            case .appStore: app.map(SidebarItem.app)
+            case .googlePlay: playApp.map(SidebarItem.play)
+            case .actions: repositories.last.map(SidebarItem.repository)
+            }
+        }
+        set {
+            switch newValue {
+            case .app(let app):
+                tab = .appStore
+                self.app = app
+            case .play(let app):
+                tab = .googlePlay
+                playApp = app
+            case .repository(let name):
+                tab = .actions
+                repositories = [name]
+            case nil:
+                break
+            }
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(AuthenticationManager.self) private var authManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var namespace
+    @State private var navigation = ServiceNavigation()
     @State private var path = ScreenshotScreen.current?.path ?? NavigationPath()
-    @State private var selectedApp: CiApp? = ScreenshotScreen.current?.app
     @State private var detailPath = ScreenshotScreen.current?.detailPath ?? NavigationPath()
-    @State private var tab = ServiceTab.appStore
     @State private var showAccounts = ScreenshotScreen.current == .accounts
+    @State private var apps: AppsManager?
     @State private var play = PlayAuthorization()
+    @State private var publishing = PlayPublishingSession()
     @State private var gitHub = GitHubAccount()
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if horizontalSizeClass == .regular {
-                servicePicker
-                    .frame(maxWidth: .infinity)
-                    .background(Color(uiColor: .systemGroupedBackground))
+                splitView
+            } else {
+                tabs
             }
-            tabs
         }
         .environment(\.accountsPresented, $showAccounts)
         .sheet(isPresented: $showAccounts) { AccountsView() }
         .environment(play)
+        .environment(publishing)
         .environment(gitHub)
+        .task(id: authManager.isDemoMode ? "demo" : authManager.selectedAccountID?.uuidString) {
+            await loadApps()
+        }
         .task(id: authManager.isDemoMode) {
             if !authManager.isDemoMode { await play.restore() }
         }
-        .task(id: authManager.isDemoMode) {
-            gitHub.restore(demo: authManager.isDemoMode)
+        .onChange(of: authManager.isDemoMode, initial: true) { previous, demo in
+            gitHub.restore(demo: demo)
+            if previous != demo {
+                navigation = ServiceNavigation(app: nil)
+                path = NavigationPath()
+                detailPath = NavigationPath()
+            }
         }
-        .task(id: gitHub.signedIn && !gitHub.demo && !authManager.isDemoMode) {
-            if !authManager.isDemoMode { await gitHub.reload() }
+        .task(id: gitHub.signedIn && !gitHub.demo) {
+            await gitHub.reload()
         }
         .onChange(of: authManager.selectedAccountID) {
+            navigation.app = nil
             path = NavigationPath()
-            selectedApp = nil
-            detailPath = NavigationPath()
+        }
+        .onChange(of: play.signedIn) {
+            if !play.signedIn { navigation.playApp = nil }
+        }
+        .onChange(of: gitHub.signedIn) {
+            if !gitHub.signedIn { navigation.repositories = [] }
         }
         .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active {
-                authManager.reloadAccountsIfNeeded()
+            if scenePhase == .active { authManager.reloadAccountsIfNeeded() }
+        }
+        .onChange(of: horizontalSizeClass) {
+            if let package = publishing.app {
+                navigation.selection = .play(package)
+            }
+            if horizontalSizeClass == .compact {
+                path = navigation.app.map { NavigationPath([$0]) } ?? NavigationPath()
             }
         }
-        .onChange(of: IntentNavigator.shared.pendingApp, initial: true) { _, app in
-            guard let app, authManager.isAuthenticated else { return }
-            tab = .appStore
-            if horizontalSizeClass == .regular {
-                selectedApp = app
-            } else {
-                path = NavigationPath([app])
-            }
+        .onChange(of: pendingApp, initial: true) { _, app in
+            guard let app else { return }
+            navigation.selection = .app(app)
+            path = NavigationPath([app])
+            detailPath = NavigationPath()
             IntentNavigator.shared.pendingApp = nil
         }
     }
 
+    private var pendingApp: CiApp? {
+        guard authManager.isAuthenticated, !publishing.locked else { return nil }
+        return IntentNavigator.shared.pendingApp
+    }
+
+    private func loadApps() async {
+        let manager: AppsManager
+        if authManager.isDemoMode {
+            manager = AppsManager(demoMode: true)
+        } else if let api = authManager.api {
+            manager = AppsManager(api: api, accountID: authManager.selectedAccount?.id.uuidString)
+        } else {
+            apps = nil
+            return
+        }
+        apps = manager
+        await manager.loadApps()
+    }
+
     private var tabs: some View {
-        TabView(selection: $tab) {
-            ForEach(ServiceTab.allCases, id: \.self) { service in
+        TabView(selection: $navigation.tab) {
+            ForEach(ServiceTab.allCases) { service in
                 Tab(service.rawValue, image: service.image, value: service) {
-                    Group {
-                        switch service {
-                        case .appStore:
-                            appleContent
-                                .id(authManager.selectedAccountID)
-                        case .googlePlay:
-                            PlayView(demo: authManager.isDemoMode)
-                                .id(authManager.isDemoMode)
-                        case .actions:
-                            ActionsView()
-                                .id(authManager.isDemoMode)
+                    switch service {
+                    case .appStore:
+                        if authManager.isAuthenticated {
+                            stackView.id(authManager.selectedAccountID)
+                        } else {
+                            OnboardingView()
                         }
-                    }
-                    .toolbarVisibility(horizontalSizeClass == .regular ? .hidden : .automatic, for: .tabBar)
-                }
-            }
-        }
-    }
-
-    private var servicePicker: some View {
-        ViewThatFits(in: .horizontal) {
-            serviceButtons(showTitles: true)
-            serviceButtons(showTitles: false)
-        }
-        .padding(3)
-        .glassEffect()
-        .padding(.vertical, 4)
-    }
-
-    private func serviceButtons(showTitles: Bool) -> some View {
-        HStack(spacing: 0) {
-            ForEach(ServiceTab.allCases, id: \.self) { service in
-                Button {
-                    tab = service
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(service.image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                        if showTitles { Text(service.rawValue) }
-                    }
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(tab == service ? Color.accentColor : .primary)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 38)
-                    .contentShape(Capsule())
-                    .background {
-                        if tab == service {
-                            Capsule().fill(.quaternary)
-                        }
+                    case .googlePlay:
+                        PlayView(demo: authManager.isDemoMode, selection: $navigation.playApp)
+                            .id(authManager.isDemoMode)
+                    case .actions:
+                        ActionsView(path: $navigation.repositories)
+                            .id(authManager.isDemoMode)
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(service.rawValue)
-                .accessibilityAddTraits(tab == service ? .isSelected : [])
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private var appleContent: some View {
-        Group {
-            if authManager.isAuthenticated {
-                if horizontalSizeClass == .regular {
-                    splitView
-                } else {
-                    stackView
-                }
-            } else {
-                OnboardingView()
             }
         }
     }
 
     private var stackView: some View {
         NavigationStack(path: $path) {
-            AppsListView(namespace: namespace)
+            AppsListView(namespace: namespace, appsManager: apps)
                 .navigationDestination(for: CiApp.self) { app in
                     WorkflowsView(app: app)
+                        .onAppear { navigation.app = app }
                         .navigationTransition(.zoom(sourceID: app.id, in: namespace))
                 }
                 .navigationDestination(for: BuildRunRoute.self) { route in
                     BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                 }
         }
+        .onChange(of: path.count) {
+            if path.isEmpty { navigation.app = nil }
+        }
     }
 
     private var splitView: some View {
         NavigationSplitView {
-            AppsListView(namespace: namespace, selection: $selectedApp)
+            ServiceSidebar(apps: apps, selection: $navigation.selection)
+                .disabled(publishing.locked)
         } detail: {
             NavigationStack(path: $detailPath) {
-                Group {
-                    if let selectedApp {
-                        WorkflowsView(app: selectedApp)
-                            .id(selectedApp.id)
-                    } else {
-                        ContentUnavailableView(
-                            "Apps.NoSelection",
-                            systemImage: "app.dashed",
-                            description: Text("Apps.NoSelectionDescription")
-                        )
+                detail
+                    .navigationDestination(for: BuildRunRoute.self) { route in
+                        BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
                     }
-                }
-                .navigationDestination(for: BuildRunRoute.self) { route in
-                    BuildRunDetailView(app: route.app, buildRun: route.buildRun, previous: route.previous)
-                }
+            }
+            .id(navigation.selection)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: navigation.selection) { detailPath = NavigationPath() }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch navigation.selection {
+        case .app(let app):
+            WorkflowsView(app: app)
+        case .play(let app):
+            if authManager.isDemoMode {
+                DemoPlayTracks(app: app)
+            } else {
+                PlayDetailView(app: app)
+            }
+        case .repository(let name):
+            RepositoryView(name: name)
+        case nil:
+            if authManager.isAuthenticated || play.signedIn || gitHub.signedIn {
+                ContentUnavailableView("Select an App or Repository", systemImage: "sidebar.left")
+            } else if play.loading || gitHub.restoring {
+                ProgressView()
+            } else {
+                welcome
             }
         }
-        .onChange(of: selectedApp) {
-            detailPath = NavigationPath()
-        }
-        .onChange(of: authManager.selectedAccountID) {
-            selectedApp = nil
+    }
+
+    private var welcome: some View {
+        ContentUnavailableView {
+            Label {
+                Text("Onboarding.Title")
+            } icon: {
+                Image(decorative: "ForgeAnvil")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 112, height: 112)
+                    .foregroundStyle(.tint)
+            }
+        } description: {
+            Text("Sign in to see your apps and repositories.")
+        } actions: {
+            Button("Accounts.Manage") { showAccounts = true }
+                .buttonStyle(.borderedProminent)
+            Button("Onboarding.DemoMode") { authManager.enterDemoMode() }
+                .buttonStyle(.borderless)
         }
     }
 }
