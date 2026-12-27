@@ -20,7 +20,7 @@ struct AccountsView: View {
                 Section {
                     appleAccounts
                 } header: {
-                    ServiceLabel(service: .appStore)
+                    ServiceLabel(service: .appStore, title: title(.appStore))
                 } footer: {
                     if !authManager.isDemoMode && !authManager.accounts.isEmpty {
                         Text("Accounts.Footer")
@@ -29,7 +29,7 @@ struct AccountsView: View {
                 Section {
                     playAccounts
                 } header: {
-                    ServiceLabel(service: .googlePlay)
+                    ServiceLabel(service: .googlePlay, title: title(.googlePlay))
                 } footer: {
                     if !authManager.isDemoMode && !play.accounts.isEmpty {
                         Text("Accounts.Footer")
@@ -158,6 +158,14 @@ struct AccountsView: View {
         }
     }
 
+    private func title(_ service: ServiceTab) -> String {
+        switch service {
+        case .appStore: "App Store Connect"
+        case .googlePlay: "Google Play Developer"
+        case .actions: service.rawValue
+        }
+    }
+
     private func resetPlayPreferences() {
         confirmEdit = true
         package = ""
@@ -206,7 +214,7 @@ struct AccountsView: View {
 
     private func signOutButton(_ service: ServiceTab) -> some View {
         Button("Shared.SignOut", role: .destructive) { signingOut = service }
-            .confirmationDialog(Text(service.rawValue), isPresented: Binding(
+            .confirmationDialog(Text(title(service)), isPresented: Binding(
                 get: { signingOut == service },
                 set: { if !$0 { signingOut = nil } }
             ), titleVisibility: .visible) {
@@ -220,7 +228,7 @@ struct AccountsView: View {
                     }
                 }
             } message: {
-                Text("This removes all \(service.rawValue) accounts from this device.")
+                Text("This removes all \(title(service)) accounts from this device.")
             }
     }
 }

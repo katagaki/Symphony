@@ -18,6 +18,7 @@ struct AccountsButton: View {
 
 struct ServiceLabel: View {
     let service: ServiceTab
+    var title: String?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -25,7 +26,7 @@ struct ServiceLabel: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 18, height: 18)
-            Text(service.rawValue)
+            Text(title ?? service.rawValue)
         }
     }
 }
