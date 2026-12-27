@@ -7,6 +7,22 @@ nonisolated struct StoreVersion: Decodable, Identifiable, Sendable {
     var relationships: Relationships? = nil
     struct Relationships: Decodable, Sendable { let build: APIRelationship? }
 
+    enum Stage {
+        case upcoming, current, past
+    }
+
+    var platform: AppBuild.Platform? {
+        AppBuild.Platform(rawValue: attributes.platform)
+    }
+
+    var stage: Stage {
+        switch attributes.appVersionState {
+        case "READY_FOR_DISTRIBUTION": .current
+        case "REPLACED_WITH_NEW_VERSION": .past
+        default: .upcoming
+        }
+    }
+
     var editable: Bool {
         ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "INVALID_BINARY", "REJECTED", "METADATA_REJECTED"].contains(attributes.appVersionState ?? "")
     }
@@ -125,6 +141,10 @@ nonisolated struct StoreBuild: Decodable, Identifiable, Sendable {
             let version: String
             let platform: String
         }
+    }
+
+    var platform: AppBuild.Platform? {
+        train.flatMap { AppBuild.Platform(rawValue: $0.platform) }
     }
 
     func eligible(for version: StoreVersion) -> Bool {

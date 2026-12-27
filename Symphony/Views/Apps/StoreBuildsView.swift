@@ -3,6 +3,7 @@ import SwiftUI
 struct StoreBuildsView: View {
     @Environment(AuthenticationManager.self) private var auth
     let app: CiApp
+    @Binding var platforms: StorePlatforms
     @Binding var builds: [StoreBuild]
     let load: () async -> Void
     @Binding var error: String?
@@ -10,37 +11,30 @@ struct StoreBuildsView: View {
     @State private var busy = false
     @State private var expiring: StoreBuild?
     @State private var search = ""
-    @State private var uploaded = false
+    @State private var uploaded: AppBuild.Platform?
 
     var body: some View {
+        let results = builds.filter { search.isEmpty || $0.summary.localizedCaseInsensitiveContains(search) }
+        let groups = Dictionary(grouping: results, by: \.platform)
         List {
-            if !auth.isDemoMode {
+            if !auth.isDemoMode && platforms.selected != nil {
                 Button("Upload Build", systemImage: "square.and.arrow.up") { upload = true }
             }
-            if uploaded { Text("Upload complete. Refresh after Apple finishes processing.") }
+            if let uploaded, uploaded == platforms.selected {
+                Text("Upload complete. Refresh after Apple finishes processing.")
+            }
             if busy { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
-            if builds.isEmpty && !busy && error == nil { Text("No uploaded builds") }
-            ForEach(builds.filter { search.isEmpty || $0.summary.localizedCaseInsensitiveContains(search) }) { build in
-                DisclosureGroup {
-                    if let date = build.attributes.uploadedDate {
-                        LabeledContent("Uploaded", value: APIDate.displayText(date))
-                    }
-                    if let date = build.attributes.expirationDate {
-                        LabeledContent("TestFlight expiration", value: APIDate.displayText(date))
-                    }
-                    if build.attributes.buildAudienceType == "INTERNAL_ONLY" { Text("Internal testing only") }
-                    if !build.attributes.expired && build.attributes.processingState == "VALID" {
-                        Button("Expire in TestFlight", role: .destructive) { expiring = build }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(build.summary).font(.headline)
-                        build.stateLabel.font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
+            if let platform = platforms.selected, let selected = groups[platform] {
+                buildRows(selected)
+            } else if groups[nil] == nil && search.isEmpty && !busy && error == nil {
+                Text("No uploaded builds").foregroundStyle(.secondary)
+            }
+            if let unknown = groups[nil] {
+                Section("Unknown Platform") { buildRows(unknown) }
             }
         }
+        .modifier(StorePlatformBar(platforms: $platforms))
         .navigationTitle("Uploaded Builds")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search)
@@ -48,7 +42,10 @@ struct StoreBuildsView: View {
         .navigationBarBackButtonHidden(busy)
         .refreshable { await load() }
         .sheet(isPresented: $upload) {
-            StoreUploadView(app: app) { uploaded = true }
+            StoreUploadView(app: app, platforms: platforms) { target in
+                platforms.selected = target
+                uploaded = target
+            }
         }
         .alert("Expire this TestFlight build?", isPresented: Binding(get: { expiring != nil },
             set: { if !$0 { expiring = nil } }), presenting: expiring) { build in
@@ -70,13 +67,34 @@ struct StoreBuildsView: View {
             Text("\(build.summary)\nTesters will lose access. This cannot be undone.")
         }
     }
+
+    private func buildRows(_ items: [StoreBuild]) -> some View {
+        ForEach(items) { build in
+            DisclosureGroup {
+                if let date = build.attributes.uploadedDate {
+                    LabeledContent("Uploaded", value: APIDate.displayText(date))
+                }
+                if let date = build.attributes.expirationDate {
+                    LabeledContent("TestFlight expiration", value: APIDate.displayText(date))
+                }
+                if build.attributes.buildAudienceType == "INTERNAL_ONLY" { Text("Internal testing only") }
+                if !build.attributes.expired && build.attributes.processingState == "VALID" {
+                    Button("Expire in TestFlight", role: .destructive) { expiring = build }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(build.summary).font(.headline)
+                    build.stateLabel.font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
 }
 
 extension StoreBuild {
     var summary: String {
-        let platform = train?.platform ?? ""
-        let name = ["IOS": "iOS", "MAC_OS": "macOS", "TV_OS": "tvOS", "VISION_OS": "visionOS"][platform] ?? platform
-        return "\(name) \(train?.version ?? "") (\(attributes.version))"
+        guard let train else { return attributes.version }
+        return "\(platform?.displayName ?? train.platform) \(train.version) (\(attributes.version))"
     }
 
     var stateLabel: Text {
@@ -155,7 +173,7 @@ struct ReleaseSettings: View {
             Button("Release Now", role: .destructive) { Task { await save(release: true) } }
             Button(role: .cancel) {}
         } message: {
-            Text(verbatim: "\(app.attributes.name) · \(version.attributes.platform) \(version.attributes.versionString)")
+            Text(verbatim: "\(app.attributes.name) · \(version.summary)")
         }
     }
 
@@ -200,6 +218,10 @@ struct ReleaseSettings: View {
 }
 
 extension StoreVersion {
+    var summary: String {
+        "\(platform?.displayName ?? attributes.platform) \(attributes.versionString)"
+    }
+
     var stateLabel: Text {
         switch attributes.appVersionState {
         case "PREPARE_FOR_SUBMISSION": Text("Prepare for Submission")

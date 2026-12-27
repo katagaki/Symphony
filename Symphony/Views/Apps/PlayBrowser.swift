@@ -1,51 +1,31 @@
-import GoogleSignIn
 import SwiftUI
 
-struct PlayBrowser<Detail: View>: View {
+struct PlayBrowser: View {
     let authorization: PlayAuthorization?
     let locked: Bool
-    @ViewBuilder let detail: (PlayApp) -> Detail
-    let disconnect: () -> Void
-
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage("confirmPlayEdit") private var confirmEdit = true
-    @State private var selection: PlayApp?
+    @Binding var selection: PlayApp?
     @State private var search = ""
     @State private var sort = AppSortOrder.name
     @AppStorage("playViewMode") private var mode = AppsViewMode.list
     @Namespace private var namespace
 
     private var apps: [PlayApp] {
-        let source = authorization?.apps ?? DemoData.apps.map {
-            PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
-        }
-        let key: KeyPath<PlayApp, String> = sort == .name ? \.name : \.packageName
-        return source.filter {
-            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
-            $0.packageName.localizedCaseInsensitiveContains(search)
-        }.sorted { $0[keyPath: key].localizedCaseInsensitiveCompare($1[keyPath: key]) == .orderedAscending }
+        sort.filtered(authorization?.apps ?? DemoData.playApps, matching: search)
     }
 
     var body: some View {
-        if sizeClass == .regular {
-            NavigationSplitView {
-                browser
-            } detail: {
-                if let selection {
-                    NavigationStack { detail(selection).id(selection.id) }
-                } else {
-                    ContentUnavailableView("Apps.NoSelection", systemImage: "app.dashed")
-                        .background(Color(uiColor: .systemGroupedBackground))
-                }
-            }
-            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-        } else {
-            NavigationStack {
-                browser
-                    .navigationDestination(item: $selection) { app in
-                        detail(app).navigationTransition(.zoom(sourceID: app.id, in: namespace))
+        NavigationStack {
+            browser
+                .navigationDestination(item: $selection) { app in
+                    Group {
+                        if authorization == nil {
+                            DemoPlayTracks(app: app)
+                        } else {
+                            PlayDetailView(app: app)
+                        }
                     }
-            }
+                    .navigationTransition(.zoom(sourceID: app.id, in: namespace))
+                }
         }
     }
 
@@ -88,7 +68,6 @@ struct PlayBrowser<Detail: View>: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(selection == app ? Color.accentColor.opacity(0.15) : Color.clear)
                         .matchedTransitionSource(id: app.id, in: namespace)
                     }
                 }
@@ -103,10 +82,6 @@ struct PlayBrowser<Detail: View>: View {
                                     Text(app.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, sizeClass == .regular ? 8 : 0)
-                                .background {
-                                    if selection == app { RoundedRectangle(cornerRadius: 16).fill(.tint.opacity(0.2)) }
-                                }
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
@@ -123,17 +98,13 @@ struct PlayBrowser<Detail: View>: View {
             }
         }
         .refreshable { if !locked { await authorization?.reload() } }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("App name or package name"))
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: Text("App name or package name"))
         .navigationTitle("Apps.Title")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: sizeClass == .compact ? .topBarLeading : .topBarTrailing) {
-                ServiceAccountMenu(signOut: disconnect) {
-                    Label(authorization?.user?.profile?.email ?? "Google Play", systemImage: "checkmark")
-                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                }
-            }
+            ToolbarItem(placement: .topBarLeading) { AccountsButton() }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Apps.ViewAs", selection: $mode) {

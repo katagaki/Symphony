@@ -109,9 +109,7 @@ struct WorkflowsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    ReleasesView(app: app)
-                } label: {
+                NavigationLink(value: AppDestination.releases(app)) {
                     Label("Releases", systemImage: "shippingbox")
                         .labelStyle(.titleOnly)
                 }
@@ -211,7 +209,8 @@ struct WorkflowsView: View {
                             && candidate.attributes.sourceCommit?.commitSha != nil
                             && candidate.relationships?.sourceBranchOrTag?.data?.id == buildRun.relationships?.sourceBranchOrTag?.data?.id
                     }
-                    NavigationLink(value: BuildRunRoute(app: app, buildRun: buildRun, previous: previous)) {
+                    let route = BuildRunRoute(app: app, buildRun: buildRun, previous: previous)
+                    NavigationLink(value: AppDestination.build(route)) {
                         HStack(spacing: 16) {
                             BuildStatusIcon(
                                 progress: buildRun.attributes.executionProgress,
