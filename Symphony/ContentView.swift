@@ -140,7 +140,10 @@ struct ContentView: View {
         }
         .onChange(of: gitHub.selectedID, initial: true) {
             navigation.repositories = []
-            Task { await gitHub.reload() }
+            // Migrated credentials need a profile for the Accounts sheet.
+            if gitHub.signedIn && gitHub.login == nil {
+                Task { await gitHub.reload() }
+            }
         }
         .onChange(of: gitHub.signedIn) {
             if !gitHub.signedIn { navigation.repositories = [] }

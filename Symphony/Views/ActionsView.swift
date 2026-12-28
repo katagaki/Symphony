@@ -23,6 +23,7 @@ struct ActionsView: View {
                 ToolbarItem(placement: .topBarLeading) { AccountsButton() }
             }
         }
+        .task(id: account.selectedID) { await account.reload() }
         .onChange(of: account.signedIn) { reset() }
         .onChange(of: account.selectedID) { reset() }
     }
@@ -35,10 +36,7 @@ struct ActionsView: View {
     private var repositoryList: some View {
         let sections = account.sections(matching: filter)
         return List {
-            if let error = account.error { Text(error).foregroundStyle(.red) }
-            if sections.isEmpty && filter.isEmpty && !account.loading {
-                Button("Shared.Retry") { Task { await account.reload() } }
-            }
+            if filter.isEmpty { RepositoryListStatus() }
             ForEach(sections, id: \.owner) { section in
                 Section {
                     ForEach(section.repositories, id: \.self) { repo in
@@ -72,6 +70,21 @@ struct ActionsView: View {
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .refreshable { await account.reload() }
+    }
+}
+
+struct RepositoryListStatus: View {
+    @Environment(GitHubAccount.self) private var account
+
+    var body: some View {
+        if let error = account.error {
+            Text(error).foregroundStyle(.red)
+            if account.repositories.isEmpty {
+                Button("Shared.Retry") { Task { await account.reload() } }
+            }
+        } else if account.repositories.isEmpty && !account.loading {
+            Text("No repositories found").foregroundStyle(.secondary)
+        }
     }
 }
 

@@ -10,7 +10,7 @@ final class GitHubAccount {
         fileprivate var userID: Int64?
         fileprivate(set) var login: String?
         fileprivate(set) var repositories: [String] = []
-        fileprivate(set) var loading = false
+        fileprivate var repositoryTask: Task<Void, Never>?
         fileprivate(set) var expired = false
         fileprivate(set) var error: String?
         var history: [String: [Int: [GitHubRun]]] = [:]
@@ -56,7 +56,7 @@ final class GitHubAccount {
     var signedIn: Bool { selected.map { !$0.expired } ?? false }
     var login: String? { selected?.login }
     var repositories: [String] { selected?.repositories ?? [] }
-    var loading: Bool { selected?.loading ?? false }
+    var loading: Bool { selected?.repositoryTask != nil }
     var error: String? { selected?.error ?? restoreError }
 
     func restore(demo: Bool) {
@@ -137,10 +137,17 @@ final class GitHubAccount {
     }
 
     func reload() async {
-        guard !demo, let connection = selected, !connection.expired, !connection.loading else { return }
-        connection.loading = true
-        defer { connection.loading = false }
+        guard !demo, let connection = selected, !connection.expired else { return }
+        if let task = connection.repositoryTask { return await task.value }
         connection.error = nil
+        // A tab change must not cancel a refresh shared with another window.
+        let task = Task { await loadRepositories(for: connection) }
+        connection.repositoryTask = task
+        await task.value
+        connection.repositoryTask = nil
+    }
+
+    private func loadRepositories(for connection: Connection) async {
         do {
             let client = ProviderClient.github(session: connection.session)
             if connection.login == nil {

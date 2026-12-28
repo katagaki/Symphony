@@ -18,6 +18,9 @@ struct ServiceSidebar: View {
     }
 
     private var signedIn: Bool { auth.isAuthenticated || play.signedIn || gitHub.signedIn }
+    private var visibleGitHubID: UUID? {
+        collapsed.contains(.service(.actions)) ? nil : gitHub.selectedID
+    }
 
     var body: some View {
         Group {
@@ -37,6 +40,9 @@ struct ServiceSidebar: View {
         }
         .onChange(of: search) { collapsedResults.removeAll() }
         .onChange(of: signedIn) { search = "" }
+        .task(id: visibleGitHubID) {
+            if visibleGitHubID != nil { await gitHub.reload() }
+        }
     }
 
     private var sidebar: some View {
@@ -189,10 +195,7 @@ struct ServiceSidebar: View {
         } else if !gitHub.signedIn {
             signIn(.actions)
         } else {
-            if let error = gitHub.error { Text(error).foregroundStyle(.red) }
-            if owners.isEmpty {
-                Button("Shared.Retry") { Task { await gitHub.reload() } }
-            }
+            RepositoryListStatus()
             ForEach(owners, id: \.owner) { section in
                 DisclosureGroup(isExpanded: expanded(.owner(section.owner))) {
                     ForEach(section.repositories, id: \.self) { repository in
