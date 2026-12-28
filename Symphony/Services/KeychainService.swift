@@ -57,7 +57,8 @@ nonisolated enum KeychainService {
             throw KeychainError.loadFailed(status)
         }
 
-        return String(data: data, encoding: .utf8)
+        guard let value = String(data: data, encoding: .utf8) else { throw KeychainError.invalidData }
+        return value
     }
 
     nonisolated static func delete(for key: Key) {
@@ -76,7 +77,11 @@ nonisolated enum KeychainService {
 
     nonisolated static func load<T: Decodable>(_ type: T.Type, for key: Key) throws -> T? {
         guard let string = try load(for: key) else { return nil }
-        return try? JSONDecoder().decode(type, from: Data(string.utf8))
+        do {
+            return try JSONDecoder().decode(type, from: Data(string.utf8))
+        } catch {
+            throw KeychainError.invalidData
+        }
     }
 
     nonisolated static func deleteAppStoreAccounts() {
@@ -121,11 +126,14 @@ nonisolated enum KeychainService {
 }
 
 nonisolated enum KeychainError: LocalizedError {
+    case invalidData
     case saveFailed(OSStatus)
     case loadFailed(OSStatus)
 
     var errorDescription: String? {
         switch self {
+        case .invalidData:
+            return String(localized: "Could not read the saved accounts.")
         case .saveFailed(let status):
             return "Failed to save to Keychain (status: \(status))"
         case .loadFailed(errSecInteractionNotAllowed):

@@ -152,14 +152,13 @@ final class PlayAuthorization {
         defer { authenticating = false }
         signInError = nil
         do {
+            if !loaded { try load() }
             let user = try await action()
             guard Set(scopes).isSubset(of: user.grantedScopes ?? []) else {
                 GIDSignIn.sharedInstance.signOut()
                 signInError = String(localized: "Allow both Google Play permissions to continue.")
                 return
             }
-            // Saving replaces the whole stored list, so it must have been read first.
-            if !loaded { try load() }
             try add(PlayAccount(user: user))
             // Google's SDK holds one user at a time, so Forge stores each account itself.
             GIDSignIn.sharedInstance.signOut()
@@ -199,9 +198,11 @@ final class PlayAuthorization {
 
     private func load() throws {
         if let stored = try KeychainService.load(Stored.self, for: .playAccounts) {
-            accounts = stored.accounts.compactMap { entry in
-                (try? NSKeyedUnarchiver.unarchivedObject(ofClass: GIDGoogleUser.self, from: entry.user))
-                    .map { PlayAccount(id: entry.id, user: $0) }
+            accounts = try stored.accounts.map { entry in
+                guard let user = try? NSKeyedUnarchiver.unarchivedObject(ofClass: GIDGoogleUser.self, from: entry.user) else {
+                    throw KeychainError.invalidData
+                }
+                return PlayAccount(id: entry.id, user: user)
             }
             selectedID = accounts.first { $0.id == stored.selectedID }?.id ?? accounts.first?.id
         }

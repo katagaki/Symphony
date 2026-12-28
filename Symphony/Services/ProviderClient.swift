@@ -74,7 +74,7 @@ struct ProviderClient {
 
     static func message(for error: Error, fallback: String.LocalizationValue) -> String? {
         if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
-        if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure {
+        if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure || error is KeychainError {
             return error.localizedDescription
         }
         return String(localized: fallback)

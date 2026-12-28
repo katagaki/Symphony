@@ -197,8 +197,15 @@ final class GitHubAccount {
             selectedID = accounts.first { $0.id == stored.selectedID }?.id ?? accounts.first?.id
         } else if let saved = try KeychainService.load(for: .githubToken), !saved.isEmpty {
             // Earlier versions kept one account, and before that a bare access token.
-            let credential = (try? JSONDecoder().decode(GitHubSession.Credential.self, from: Data(saved.utf8)))
-                ?? .init(accessToken: saved)
+            let credential: GitHubSession.Credential
+            if saved.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") {
+                guard let decoded = try? JSONDecoder().decode(GitHubSession.Credential.self, from: Data(saved.utf8)) else {
+                    throw KeychainError.invalidData
+                }
+                credential = decoded
+            } else {
+                credential = .init(accessToken: saved)
+            }
             let connection = Connection(session: session(credential))
             accounts = [connection]
             selectedID = connection.id
