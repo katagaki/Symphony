@@ -81,39 +81,28 @@ final class GitHubAccount {
         try Task.checkCancellation()
         let connection = Connection(login: profile?.login, session: session(credential))
         connection.repositories = repository.map { [$0] } ?? []
-        let previous = (accounts, selectedID)
-        if let login = profile?.login { accounts.removeAll { $0.login == login } }
-        accounts.append(connection)
-        selectedID = connection.id
-        do {
-            try save()
-        } catch {
-            (accounts, selectedID) = previous
-            throw error
-        }
-        history = [:]
+        let remaining = accounts.filter { profile == nil || $0.login != profile?.login }
+        try update(remaining + [connection], selectedID: connection.id)
         UserDefaults.standard.set(repository ?? "", forKey: "githubRepository")
     }
 
-    func select(_ connection: Connection) {
-        guard connection.id != selectedID else { return }
+    func select(_ connection: Connection) throws {
+        guard connection.id != selectedID, accounts.contains(where: { $0 === connection }) else { return }
+        try update(accounts, selectedID: connection.id)
         connection.expired = false
         connection.error = nil
-        changeSelection(to: connection.id)
-        try? save()
     }
 
-    func remove(_ connection: Connection) {
-        accounts.removeAll { $0.id == connection.id }
-        if selectedID == connection.id { changeSelection(to: accounts.first?.id) }
-        try? save()
+    func remove(_ connection: Connection) throws {
+        guard accounts.contains(where: { $0 === connection }) else { return }
+        let remaining = accounts.filter { $0 !== connection }
+        try update(remaining, selectedID: connection.id == selectedID ? remaining.first?.id : selectedID)
     }
 
-    func disconnectAll() {
+    func disconnectAll() throws {
         guard !demo else { return }
-        accounts = []
-        changeSelection(to: nil)
-        try? save()
+        try update([], selectedID: nil)
+        restoreError = nil
     }
 
     func client(_ repository: String) -> ProviderClient {
@@ -162,27 +151,35 @@ final class GitHubAccount {
         }
     }
 
-    private func changeSelection(to id: UUID?) {
-        selectedID = id
-        history = [:]
-        UserDefaults.standard.removeObject(forKey: "githubRepository")
+    private func update(_ accounts: [Connection], selectedID: UUID?) throws {
+        try save(accounts, selectedID: selectedID)
+        self.accounts = accounts
+        if self.selectedID != selectedID {
+            self.selectedID = selectedID
+            history = [:]
+            UserDefaults.standard.removeObject(forKey: "githubRepository")
+        }
     }
 
     private func identify(_ connection: Connection, as login: String) {
         guard accounts.contains(where: { $0.id == connection.id }) else { return }
         connection.login = login
         accounts.removeAll { $0.id != connection.id && $0.login == login }
-        try? save()
+        try? save(accounts, selectedID: selectedID)
     }
 
     private func session(_ credential: GitHubSession.Credential) -> GitHubSession {
-        GitHubSession(credential: credential) { [weak self] in try self?.save() }
+        GitHubSession(credential: credential) { [weak self] in
+            guard let self, loaded, !accounts.isEmpty else { return }
+            try save(accounts, selectedID: selectedID)
+        }
     }
 
-    private func save() throws {
+    private func save(_ accounts: [Connection], selectedID: UUID?) throws {
         guard !demo else { return }
         guard !accounts.isEmpty else {
-            KeychainService.delete(for: .githubAccounts)
+            try KeychainService.delete(for: .githubToken)
+            try KeychainService.delete(for: .githubAccounts)
             return
         }
         let entries = accounts.map { Stored.Entry(id: $0.id, login: $0.login, credential: $0.session.credential) }
@@ -191,6 +188,7 @@ final class GitHubAccount {
 
     private func load() throws {
         if let stored = try KeychainService.load(Stored.self, for: .githubAccounts) {
+            try KeychainService.delete(for: .githubToken)
             accounts = stored.accounts.map {
                 Connection(id: $0.id, login: $0.login, session: session($0.credential))
             }
@@ -207,9 +205,10 @@ final class GitHubAccount {
                 credential = .init(accessToken: saved)
             }
             let connection = Connection(session: session(credential))
+            try save([connection], selectedID: connection.id)
+            try KeychainService.delete(for: .githubToken)
             accounts = [connection]
             selectedID = connection.id
-            if (try? save()) != nil { KeychainService.delete(for: .githubToken) }
         }
         loaded = true
         restoreError = nil

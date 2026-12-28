@@ -58,6 +58,10 @@ final class PlayAccount: Identifiable {
 
 @Observable
 final class PlayAuthorization {
+    private enum SignOutError: Error {
+        case authenticating, stillSignedIn
+    }
+
     private struct Stored: Codable {
         struct Entry: Codable {
             let id: UUID
@@ -98,8 +102,8 @@ final class PlayAuthorization {
             }
         }
         // Earlier versions left their only account in Google's own storage.
-        guard GIDSignIn.sharedInstance.hasPreviousSignIn() else { return }
-        await authenticate { try await GIDSignIn.sharedInstance.restorePreviousSignIn() }
+        guard accounts.isEmpty, GIDSignIn.sharedInstance.hasPreviousSignIn() else { return }
+        await authenticate(restoring: true) { try await GIDSignIn.sharedInstance.restorePreviousSignIn() }
     }
 
     func signIn(from presenter: UIViewController) async {
@@ -114,23 +118,26 @@ final class PlayAuthorization {
         try? add(PlayAccount(package: package, token: token))
     }
 
-    func select(_ account: PlayAccount) {
-        guard account.id != selectedID else { return }
-        selectedID = account.id
-        try? save()
+    func select(_ account: PlayAccount) throws {
+        guard account.id != selectedID, accounts.contains(where: { $0 === account }) else { return }
+        try update(accounts, selectedID: account.id)
     }
 
-    func remove(_ account: PlayAccount) {
-        accounts.removeAll { $0.id == account.id }
-        if selectedID == account.id { selectedID = accounts.first?.id }
-        try? save()
+    func remove(_ account: PlayAccount) throws {
+        guard accounts.contains(where: { $0 === account }) else { return }
+        if accounts.count == 1 { return try signOutAll() }
+        let remaining = accounts.filter { $0 !== account }
+        try update(remaining, selectedID: selectedID == account.id ? remaining.first?.id : selectedID)
     }
 
-    func signOutAll() {
-        accounts = []
-        selectedID = nil
+    func signOutAll() throws {
+        if Self.configured {
+            guard !authenticating else { throw SignOutError.authenticating }
+            GIDSignIn.sharedInstance.signOut()
+            guard !GIDSignIn.sharedInstance.hasPreviousSignIn() else { throw SignOutError.stillSignedIn }
+        }
+        try update([], selectedID: nil)
         signInError = nil
-        try? save()
     }
 
     func clearSignInError() {
@@ -146,7 +153,7 @@ final class PlayAuthorization {
         await selected?.reload()
     }
 
-    private func authenticate(_ action: () async throws -> GIDGoogleUser) async {
+    private func authenticate(restoring: Bool = false, _ action: () async throws -> GIDGoogleUser) async {
         guard !authenticating else { return }
         authenticating = true
         defer { authenticating = false }
@@ -159,8 +166,13 @@ final class PlayAuthorization {
                 signInError = String(localized: "Allow both Google Play permissions to continue.")
                 return
             }
-            try add(PlayAccount(user: user))
-            // Google's SDK holds one user at a time, so Forge stores each account itself.
+            do {
+                try add(PlayAccount(user: user))
+            } catch {
+                // Keep the only copy of a legacy sign-in until migration succeeds.
+                if !restoring { GIDSignIn.sharedInstance.signOut() }
+                throw error
+            }
             GIDSignIn.sharedInstance.signOut()
         } catch {
             let failure = error as NSError
@@ -170,19 +182,17 @@ final class PlayAuthorization {
     }
 
     private func add(_ account: PlayAccount) throws {
-        let previous = (accounts, selectedID)
-        accounts.removeAll { $0.identity == account.identity }
-        accounts.append(account)
-        selectedID = account.id
-        do {
-            try save()
-        } catch {
-            (accounts, selectedID) = previous
-            throw error
-        }
+        let remaining = accounts.filter { $0.identity != account.identity }
+        try update(remaining + [account], selectedID: account.id)
     }
 
-    private func save() throws {
+    private func update(_ accounts: [PlayAccount], selectedID: UUID?) throws {
+        try save(accounts, selectedID: selectedID)
+        self.accounts = accounts
+        self.selectedID = selectedID
+    }
+
+    private func save(_ accounts: [PlayAccount], selectedID: UUID?) throws {
         guard Self.configured else { return }
         let entries: [Stored.Entry] = try accounts.compactMap { account in
             guard case .google(let user) = account.credential else { return nil }
@@ -190,7 +200,7 @@ final class PlayAuthorization {
             return .init(id: account.id, user: data)
         }
         guard !entries.isEmpty else {
-            KeychainService.delete(for: .playAccounts)
+            try KeychainService.delete(for: .playAccounts)
             return
         }
         try KeychainService.save(Stored(accounts: entries, selectedID: selectedID), for: .playAccounts)

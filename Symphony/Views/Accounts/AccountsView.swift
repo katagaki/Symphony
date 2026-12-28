@@ -13,6 +13,7 @@ struct AccountsView: View {
     @State private var accountToRename: Account?
     @State private var renameText = ""
     @State private var signingOut: ServiceTab?
+    @State private var showSaveError = false
 
     var body: some View {
         NavigationStack {
@@ -62,6 +63,9 @@ struct AccountsView: View {
             }
             .sheet(isPresented: $showAddAccount) { AddAccountView() }
             .sheet(isPresented: $showTeamID) { TeamIDView() }
+            .alert("Could not save the account changes. Try again.", isPresented: $showSaveError) {
+                Button(role: .close) {}
+            }
             .alert("Accounts.Rename", isPresented: Binding(
                 get: { accountToRename != nil },
                 set: { if !$0 { accountToRename = nil } }
@@ -123,9 +127,9 @@ struct AccountsView: View {
         } else {
             ForEach(play.accounts) { account in
                 accountButton(account.name, detail: account.detail, selected: account.id == play.selectedID) {
-                    play.select(account)
+                    try play.select(account)
                 } delete: {
-                    play.remove(account)
+                    try play.remove(account)
                     if play.accounts.isEmpty { resetPlayPreferences() }
                 }
             }
@@ -148,9 +152,9 @@ struct AccountsView: View {
             ForEach(gitHub.accounts) { account in
                 accountButton(account.login.map { "@" + $0 } ?? "GitHub", detail: account.expired ? account.error : nil,
                               selected: account.id == gitHub.selectedID) {
-                    gitHub.select(account)
+                    try gitHub.select(account)
                 } delete: {
-                    gitHub.remove(account)
+                    try gitHub.remove(account)
                 }
             }
             addButton(.actions)
@@ -175,12 +179,20 @@ struct AccountsView: View {
         Button("Accounts.Add", systemImage: "plus") { signInService.wrappedValue = service }
     }
 
+    private func changeAccounts(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            showSaveError = true
+        }
+    }
+
     private func accountButton<Menu: View>(
         _ name: String, detail: String?, selected: Bool,
-        select: @escaping () -> Void, delete: @escaping () -> Void,
+        select: @escaping () throws -> Void, delete: @escaping () throws -> Void,
         @ViewBuilder menu: () -> Menu = { EmptyView() }
     ) -> some View {
-        Button(action: select) {
+        Button { changeAccounts(select) } label: {
             accountLabel(name, detail: detail, selected: selected)
         }
         .tint(.primary)
@@ -206,8 +218,8 @@ struct AccountsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func deleteButton(_ delete: @escaping () -> Void) -> some View {
-        Button(role: .destructive, action: delete) {
+    private func deleteButton(_ delete: @escaping () throws -> Void) -> some View {
+        Button(role: .destructive) { changeAccounts(delete) } label: {
             Label("Shared.Delete", systemImage: "trash")
         }
     }
@@ -219,12 +231,14 @@ struct AccountsView: View {
                 set: { if !$0 { signingOut = nil } }
             ), titleVisibility: .visible) {
                 Button("Shared.SignOut", role: .destructive) {
-                    switch service {
-                    case .appStore: authManager.signOut()
-                    case .googlePlay:
-                        play.signOutAll()
-                        resetPlayPreferences()
-                    case .actions: gitHub.disconnectAll()
+                    changeAccounts {
+                        switch service {
+                        case .appStore: authManager.signOut()
+                        case .googlePlay:
+                            try play.signOutAll()
+                            resetPlayPreferences()
+                        case .actions: try gitHub.disconnectAll()
+                        }
                     }
                 }
             } message: {

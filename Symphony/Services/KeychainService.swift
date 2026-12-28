@@ -61,14 +61,17 @@ nonisolated enum KeychainService {
         return value
     }
 
-    nonisolated static func delete(for key: Key) {
+    nonisolated static func delete(for key: Key) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key.rawValue
         ]
 
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError.saveFailed(status)
+        }
     }
 
     nonisolated static func save(_ value: some Encodable, for key: Key) throws {
@@ -86,13 +89,13 @@ nonisolated enum KeychainService {
 
     nonisolated static func deleteAppStoreAccounts() {
         for key in legacyKeys + [.accounts, .selectedAccount] {
-            delete(for: key)
+            try? delete(for: key)
         }
     }
 
     nonisolated static func deleteLegacyCredentials() {
         for key in legacyKeys {
-            delete(for: key)
+            try? delete(for: key)
         }
     }
 
@@ -106,7 +109,7 @@ nonisolated enum KeychainService {
         if let selectedID {
             try? save(selectedID.uuidString, for: .selectedAccount)
         } else {
-            delete(for: .selectedAccount)
+            try? delete(for: .selectedAccount)
         }
     }
 
