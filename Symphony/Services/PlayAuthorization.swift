@@ -14,6 +14,7 @@ final class PlayAccount: Identifiable {
     fileprivate let identity: String
     fileprivate let credential: Credential
     fileprivate(set) var apps: [PlayApp] = []
+    fileprivate(set) var isRemoved = false
     fileprivate(set) var loading = false
     fileprivate(set) var error: String?
 
@@ -36,10 +37,17 @@ final class PlayAccount: Identifiable {
     }
 
     func token() async throws -> String {
-        switch credential {
+        try checkAccess()
+        let token = switch credential {
         case .google(let user): try await user.refreshTokensIfNeeded().accessToken.tokenString
         case .token(let token): token
         }
+        try checkAccess()
+        return token
+    }
+
+    func checkAccess() throws {
+        if isRemoved { throw CancellationError() }
     }
 
     func reload() async {
@@ -48,7 +56,7 @@ final class PlayAccount: Identifiable {
         defer { loading = false }
         error = nil
         do {
-            let client = ProviderClient(base: "https://playdeveloperreporting.googleapis.com", token: try await token())
+            let client = ProviderClient(base: "https://playdeveloperreporting.googleapis.com", token: try await token(), playAccount: self)
             apps = try await client.playApps()
         } catch {
             self.error = ProviderClient.message(for: error, fallback: "Apps.FailedToLoad")
@@ -188,6 +196,9 @@ final class PlayAuthorization {
 
     private func update(_ accounts: [PlayAccount], selectedID: UUID?) throws {
         try save(accounts, selectedID: selectedID)
+        for account in self.accounts where !accounts.contains(where: { $0 === account }) {
+            account.isRemoved = true
+        }
         self.accounts = accounts
         self.selectedID = selectedID
     }

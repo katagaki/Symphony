@@ -130,6 +130,14 @@ struct ContentView: View {
             if !publishing.locked { navigation.playApp = nil }
             Task { await play.reload() }
         }
+        .onChange(of: publishing.account?.isRemoved) {
+            guard publishing.account?.isRemoved == true else { return }
+            publishing.endEdit()
+            navigation.playApp = nil
+        }
+        .onChange(of: publishing.account?.id) { previous, current in
+            if current == nil, previous != play.selectedID { navigation.playApp = nil }
+        }
         .onChange(of: gitHub.selectedID, initial: true) {
             navigation.repositories = []
             Task { await gitHub.reload() }

@@ -5,6 +5,7 @@ struct ProviderClient {
     let token: String
     var session: URLSession = .shared
     var github: GitHubSession? = nil
+    var playAccount: PlayAccount? = nil
 
     func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard let github else { return try await send(path, method: method, body: body, token: token) }
@@ -18,6 +19,7 @@ struct ProviderClient {
     }
 
     private func send(_ path: String, method: String, body: Data?, token: String) async throws -> Data {
+        try playAccount?.checkAccess()
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
@@ -31,6 +33,7 @@ struct ProviderClient {
     }
 
     func uploadPlayBuild(file: URL, edit: String) async throws -> Data {
+        try playAccount?.checkAccess()
         guard var parts = URLComponents(string: base), parts.host == "androidpublisher.googleapis.com",
               parts.scheme == "https" else { throw URLError(.badURL) }
         let collection = file.pathExtension.lowercased() == "aab" ? "bundles" : "apks"
@@ -46,6 +49,7 @@ struct ProviderClient {
     }
 
     private func checked(_ data: Data, _ response: URLResponse) throws -> Data {
+        try playAccount?.checkAccess()
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
             throw HTTPFailure(status: http.statusCode)
