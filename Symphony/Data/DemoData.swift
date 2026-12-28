@@ -4,9 +4,59 @@ enum DemoData {
 
     // MARK: - Accounts
 
-    /// Sample accounts for the App Store screenshots. They are never saved or used to sign in.
     #if DEBUG && ATELIER_SCREENSHOTS
-    private static func sample(_ en: String, _ ja: String) -> String {
+    static let railwayLog = sample(
+        """
+        Abydos Rail · iOS · Build #5
+        main · Update the train timetable
+
+        [+00s]  Prepare workspace
+        [+03s]  Load 12 stations on the school line
+        [+04s]  Check 38 scheduled departures
+        [+05s]  Validate station identifiers
+
+        [+07s]  Compile StationList.swift
+        [+08s]  Compile RoutePlanner.swift
+        [+10s]  Compile TransferCard.swift
+        [+12s]  Compile ArrivalBoard.swift
+        [+14s]  Compile OfflineMaps.swift
+
+        [+19s]  Copy station maps
+        [+21s]  Copy timetable.json
+        [+22s]  Localize en, ja
+        [+25s]  Link Abydos Rail
+        [+28s]  Validate app bundle
+
+        Build succeeded in 28 seconds
+        0 errors · 0 warnings
+        """,
+        """
+        アビドス鉄道 · iOS · ビルド #5
+        main · 列車の時刻表を更新
+
+        [+00s]  ワークスペースを準備
+        [+03s]  学園線の12駅を読み込み
+        [+04s]  38本の出発時刻を確認
+        [+05s]  駅の識別子を検証
+
+        [+07s]  StationList.swift をコンパイル
+        [+08s]  RoutePlanner.swift をコンパイル
+        [+10s]  TransferCard.swift をコンパイル
+        [+12s]  ArrivalBoard.swift をコンパイル
+        [+14s]  OfflineMaps.swift をコンパイル
+
+        [+19s]  駅構内図をコピー
+        [+21s]  timetable.json をコピー
+        [+22s]  英語と日本語のリソースを追加
+        [+25s]  アビドス鉄道をリンク
+        [+28s]  Appバンドルを検証
+
+        ビルド成功（28秒）
+        エラー0件 · 警告0件
+        """
+    )
+
+    static func sample(_ en: String, _ ja: String) -> String {
         Locale.preferredLanguages.first?.hasPrefix("ja") == true ? ja : en
     }
 
@@ -27,13 +77,13 @@ enum DemoData {
     ]
 
     static let iconNames: [String: String] = [
-        "example.school.xenon": "App.Xenon",
-        "example.school.amethyst": "App.Amethyst",
-        "example.school.dahlia": "App.Dahlia",
-        "example.school.sirius": "App.Sirius",
-        "example.school.oboro": "App.Oboro",
-        "example.school.codezero": "App.CodeZero",
-        "example.school.kailua": "App.Kailua",
+        "example.school.xenon": "ClubRail",
+        "example.school.amethyst": "ClubTea",
+        "example.school.dahlia": "ClubCafe",
+        "example.school.sirius": "ClubAstronomy",
+        "example.school.oboro": "ClubRadio",
+        "example.school.codezero": "ClubGames",
+        "example.school.kailua": "ClubHarbor",
     ]
     #else
     static let accounts: [Account] = [
@@ -54,10 +104,6 @@ enum DemoData {
         CiApp(id: "demo-app-kailua", attributes: .init(name: "Kailua", bundleId: "com.yorigami.kailua")),
     ]
 
-    static let playApps = apps.map {
-        PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
-    }
-
     // MARK: - Icon Names
 
     static let iconNames: [String: String] = [
@@ -70,6 +116,10 @@ enum DemoData {
         "com.yorigami.kailua": "App.Kailua",
     ]
     #endif
+
+    static let playApps = apps.map {
+        PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
+    }
 
     // MARK: - Workflows
 
@@ -186,6 +236,13 @@ enum DemoData {
         guard let build = allBuilds.first(where: { $0.id == buildRunID }) else {
             return []
         }
+        #if DEBUG && ATELIER_SCREENSHOTS
+        let buildTitle = sample("Build", "ビルド")
+        let testTitle = sample("Test", "テスト")
+        #else
+        let buildTitle = "Build"
+        let testTitle = "Test"
+        #endif
         let isFailed = build.attributes.completionStatus == .failed
         let progress = build.attributes.executionProgress ?? .complete
         let actionStatus: CompletionStatus? = progress == .complete ? (isFailed ? .failed : .succeeded) : nil
@@ -193,7 +250,7 @@ enum DemoData {
             CiBuildAction(
                 id: "\(buildRunID)-action-build",
                 attributes: .init(
-                    name: "Build",
+                    name: buildTitle,
                     actionType: "BUILD",
                     executionProgress: progress,
                     completionStatus: actionStatus,
@@ -207,7 +264,7 @@ enum DemoData {
             CiBuildAction(
                 id: "\(buildRunID)-action-test",
                 attributes: .init(
-                    name: "Test",
+                    name: testTitle,
                     actionType: "TEST",
                     executionProgress: progress,
                     completionStatus: actionStatus,
@@ -242,6 +299,28 @@ enum DemoData {
         }
 
         if isTestAction {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            return [
+                CiIssue(
+                    id: "\(actionID)-issue-1",
+                    attributes: .init(
+                        issueType: .testFailure,
+                        message: sample("testOfflineMaps(): Expected 3 offline maps for the school line, found 2.",
+                                        "testOfflineMaps(): 学園線のオフライン地図を3件取得するはずが、2件しか取得できませんでした。"),
+                        fileSource: .init(path: "Tests/StationMapTests.swift", lineNumber: 56)
+                    )
+                ),
+                CiIssue(
+                    id: "\(actionID)-issue-2",
+                    attributes: .init(
+                        issueType: .testFailure,
+                        message: sample("testTransferGate(): The east entrance is missing from the map of Abydos Station.",
+                                        "testTransferGate(): アビドス駅の構内図に東口が表示されません。"),
+                        fileSource: .init(path: "Tests/PlatformTests.swift", lineNumber: 92)
+                    )
+                ),
+            ]
+            #else
             return [
                 CiIssue(
                     id: "\(actionID)-issue-1",
@@ -260,6 +339,7 @@ enum DemoData {
                     )
                 ),
             ]
+            #endif
         }
         return [
             CiIssue(
@@ -404,6 +484,11 @@ enum DemoData {
     ) -> CiBuildRun {
         #if DEBUG && ATELIER_SCREENSHOTS
         let subject = switch message {
+        case "Update dependencies": sample("Update the train timetable", "列車の時刻表を更新")
+        case "Refactor networking layer": sample("Cache the station maps", "駅構内図をキャッシュ")
+        case "Add push notifications": sample("Show platform changes", "乗り場の変更を表示")
+        case "Fix memory leak in image cache": sample("Keep only the latest rail map", "最新の路線図だけを保存")
+        case "Initial commit": sample("Add the school line", "学園線を追加")
         case "Add constellation search": sample("Find constellations by name", "星座の名前で検索")
         case "Improve star map rendering": sample("Sharpen the night sky map", "夜空の地図を見やすく調整")
         case "Add widget support": sample("Show the next club meeting", "次の部活予定を表示")

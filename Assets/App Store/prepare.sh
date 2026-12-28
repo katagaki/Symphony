@@ -3,7 +3,6 @@ set -euo pipefail
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 HERE=${0:A:h}
 BASE=$HERE/../..
-PROJECT="$BASE/Symphony.xcodeproj"
 SCHEME="Symphony"
 PRODUCT="Symphony"
 NAME="Forge"
@@ -15,18 +14,28 @@ case ${1:-prepare} in
   build|prepare)
     deadline=$((SECONDS + 600))
     while [[ ${SLOT_CHECKED:-0} != 1 ]]; do
-        builders=$(pgrep -x xcodebuild | wc -l | tr -d ' ' || true)
         load=$(uptime | awk -F 'load averages?: ' '{print $2}' | awk '{print $1}')
-        if (( ${builders:-0} < 2 && ${load:-0} <= 30 )); then break; fi
+        pressure=$(sysctl -n kern.memorystatus_vm_pressure_level)
+        xcode=$(ps -Aww -o ucomm=,args= | awk '$1=="xcodebuild" && !(/test-without-building/ && /AgentDeviceRunner/) {n++} END {print n+0}')
+        others=$(ps -Aww -o ucomm=,args= | awk '$1=="cargo" || $1=="gradle" || ($1=="swiftc" && / -O(fast|size)?( |$)/) || ($1=="java" && /org.gradle.launcher.GradleMain/) {n++} END {print n+0}')
+        limit=2
+        if (( pressure > 1 )); then limit=1; fi
+        if (( xcode + others < limit && load <= 30 )); then break; fi
         if (( SECONDS >= deadline )); then
-            echo "Waited 10 minutes for a build slot" >&2
+            print -u2 "Waited 10 minutes for a build slot. Xcode $xcode, other tools $others, pressure $pressure, load $load."
             break
         fi
         sleep 2
     done
-    jobs=${SCREENSHOT_JOBS:-2}
-    [[ $jobs == 1 || $jobs == 2 ]] || { echo "Use one or two build jobs" >&2; exit 2; }
-    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+    jobs=${SCREENSHOT_JOBS:-4}
+    [[ $jobs == [1-4] ]] || { print -u2 "Use 1–4 build jobs"; exit 2; }
+    stage=$(mktemp -d "$DD/ClubProject.XXXXXX")
+    /usr/bin/rsync -a --exclude='xcuserdata/' --exclude='App.*.imageset/' --exclude='Play.*.imageset/' \
+        "$BASE/Symphony" "$BASE/Symphony.xcodeproj" "$stage/"
+    plutil -create xml1 "$stage/OAuth.plist"
+    touch "$stage/OAuth.xcconfig"
+    xcrun swift "$HERE/Capture/ClubIcons.swift" "$stage/Symphony/Assets.xcassets"
+    xcodebuild -project "$stage/Symphony.xcodeproj" -scheme "$SCHEME" -configuration Debug \
       -destination "generic/platform=iOS Simulator" -derivedDataPath "$DD" -jobs "$jobs" \
       "OTHER_SWIFT_FLAGS=\$(inherited) -j$jobs -driver-batch-count $jobs" \
       -skipPackageUpdates ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \

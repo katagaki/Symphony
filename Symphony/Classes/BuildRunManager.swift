@@ -178,7 +178,11 @@ final class BuildRunManager {
         isLoadingLog = true
         logText = nil
         if isDemoMode {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            logText = DemoData.railwayLog
+            #else
             logText = "Logs cannot be displayed in demo mode."
+            #endif
             isLoadingLog = false
             return
         }
