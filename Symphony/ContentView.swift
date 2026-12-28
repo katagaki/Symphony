@@ -108,6 +108,23 @@ struct ContentView: View {
             AccountsView().modifier(SignInPresenter())
         }
         .environment(publishing)
+        #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+        .task {
+            guard authManager.isDemoMode, let screen = ScreenshotScreen.current else { return }
+            gitHub.restore(demo: true)
+            await loadApps()
+            switch screen {
+            case .play:
+                navigation.tab = .googlePlay
+                navigation.playApp = DemoData.playApps.first
+            case .workflows:
+                navigation.tab = .actions
+                navigation.repositories = ["school-labs/club-radio"]
+            default:
+                navigation.path = screen.appPath(regular: horizontalSizeClass == .regular)
+            }
+        }
+        #else
         .task(id: authManager.isDemoMode ? "demo" : authManager.selectedAccountID?.uuidString) {
             await loadApps()
         }
@@ -166,6 +183,7 @@ struct ContentView: View {
             navigation.selection = .app(app)
             IntentNavigator.shared.pendingApp = nil
         }
+        #endif
     }
 
     private var pendingApp: CiApp? {

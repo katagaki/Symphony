@@ -70,11 +70,17 @@ final class GitHubAccount {
         restoring = false
         restoreError = nil
         if demo {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            let sample = Connection(login: "school-labs", session: GitHubSession(credential: .init(accessToken: "")) {})
+            let projects = ["abydos-rail", "club-radio", "game-lab", "harbor-map", "star-club", "tea-party"]
+            sample.repositories = projects.map { "school-labs/" + $0 }
+            #else
             let sample = Connection(login: "yorigami", session: GitHubSession(credential: .init(accessToken: "")) {})
             sample.repositories = DemoData.apps.enumerated().map { index, app in
                 (index.isMultiple(of: 2) ? "yorigami/" : "yorigami-labs/")
                     + app.attributes.name.lowercased().replacingOccurrences(of: " ", with: "-")
             }.sorted()
+            #endif
             accounts = [sample]
             selectedID = sample.id
             loaded = true

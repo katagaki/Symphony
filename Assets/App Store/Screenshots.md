@@ -1,6 +1,10 @@
 # Forge screenshots
 
-Run these commands from this directory. The Swift composer lists the shot IDs and both localized headlines in display order.
+Each device has eight scenes in English and Japanese. The mobile images fill the canvas edge to edge. The composer adds no text or device frame.
+
+iPhone uses 1242 × 2688 pixels. To export at the original 1206 × 2622 resolution, run `./compose.swift "iPhone 6.3"`. iPad uses 2064 × 2752 pixels.
+
+Run these commands from this directory. The list shows the device, shot ID and both scene names in display order. The names are for review only.
 
 ```sh
 ./compose.swift --list
@@ -27,6 +31,34 @@ DEVICE=iPad SKIP_BUILD=1 ./capture.sh en ja
 
 Use SCREENSHOT_ROOT to direct raw captures and exports to a separate directory. Without it, Raw and the device folders here are used. Keep the same root for capture, composition and verification. Set ONLY to a comma-separated list of IDs for retakes. Use SKIP_BUILD=1 only with a current build. DERIVED_DATA must be outside the project.
 
-Verification checks the exact ID sets in English and Japanese, distinct captures, one-line headlines, glyph bounds, canvas size, RGB opacity and the complete rendered output. Review the images together for content, localization and unexpected UI before using them.
+The Swift verifier checks scene counts, matching IDs in both languages, distinct captures, canvas size and RGB opacity. It recomposes each export and compares the pixels. Inspect the native UI in both languages for legibility, missing content, open alerts and cropping. The older images in `Archive` are excluded.
 
 The Debug build uses a temporary project under DERIVED_DATA, empty OAuth configuration and original club emblems generated in a temporary asset catalog. The catalog and signing configuration of the regular app are left unchanged.
+
+## Shot list
+
+### iPhone
+
+| ID | English | 日本語 |
+| --- | --- | --- |
+| `01-apps` | Check every app | アプリを一覧で確認 |
+| `02-builds` | View and start builds | ビルドの確認と実行 |
+| `03-accounts` | All your teams | チームを切り替え |
+| `04-run` | Build summary | ビルドの概要 |
+| `05-releases` | App releases | アプリのリリース |
+| `06-play` | Android apps | Androidアプリ |
+| `07-workflows` | Workflow runs | ワークフローの実行 |
+| `08-failure` | Build diagnostics | ビルドの診断 |
+
+### iPad
+
+| ID | English | 日本語 |
+| --- | --- | --- |
+| `01-apps` | Check every app | アプリを一覧で確認 |
+| `02-builds` | View and start builds | ビルドの確認と実行 |
+| `03-accounts` | All your teams | チームを切り替え |
+| `04-run` | Build log | ビルドログ |
+| `05-releases` | App releases | アプリのリリース |
+| `06-play` | Android apps | Androidアプリ |
+| `07-workflows` | Workflow runs | ワークフローの実行 |
+| `08-failure` | Build diagnostics | ビルドの診断 |

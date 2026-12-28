@@ -216,11 +216,22 @@ private struct WorkflowRuns: View {
 private extension GitHubWorkflows.Workflow {
     var sampleRuns: [GitHubRun] {
         let number = id * 20 + 63
+        #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+        let titles: (String, String) = switch id {
+        case 1: (DemoData.sample("Add a studio clock", "スタジオ時計を追加"),
+                 DemoData.sample("Adjust the input meter", "入力メーターを調整"))
+        case 2: (DemoData.sample("Release 2.4.0", "バージョン2.4.0を公開"),
+                 DemoData.sample("Release 2.3.1", "バージョン2.3.1を公開"))
+        default: (DemoData.sample("Revise the studio guide", "スタジオ案内を更新"),
+                  DemoData.sample("Add a mixer diagram", "ミキサーの配線図を追加"))
+        }
+        #else
         let titles: (String, String) = switch id {
         case 1: ("Add home screen widgets", "Update dependencies")
         case 2: ("Release 2.4.0", "Release 2.3.1")
         default: ("Update setup guide", "Refresh API examples")
         }
+        #endif
         return [
             .init(id: number, runNumber: number, displayTitle: name + " · main",
                   status: "in_progress", conclusion: nil, htmlURL: nil),
@@ -262,11 +273,19 @@ private struct RepositoryWorkflows: View {
 
     private func load() async {
         guard let client else {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            workflows = [
+                .init(id: 1, name: DemoData.sample("Build and test", "ビルドとテスト"), state: "active"),
+                .init(id: 2, name: DemoData.sample("Publish the app", "アプリを公開"), state: "active"),
+                .init(id: 3, name: DemoData.sample("Deploy studio guide", "スタジオ案内を公開"), state: "active")
+            ]
+            #else
             workflows = [
                 .init(id: 1, name: "Build and Test", state: "active"),
                 .init(id: 2, name: "Publish to Google Play", state: "active"),
                 .init(id: 3, name: "Deploy Documentation", state: "active")
             ]
+            #endif
             return
         }
         error = nil
