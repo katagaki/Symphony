@@ -16,12 +16,13 @@ struct PlaySignInView: View {
                 image: "PlayStoreLogo",
                 title: "Google Play Console",
                 message: "Sign in to view releases and manage staged rollouts.",
-                error: authorization.error,
+                error: authorization.signInError,
                 showsToolbar: true
             ) {
                 GoogleLoginButton(authorization: authorization)
                     .disabled(authorization.loading)
             }
+            .onDisappear { authorization.clearSignInError() }
         } else {
             Form {
                 Section {
