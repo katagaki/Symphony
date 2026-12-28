@@ -5,10 +5,11 @@ struct ProviderClient {
     let token: String
     var session: URLSession = .shared
     var github: GitHubSession? = nil
+    var playAccount: PlayAccount? = nil
 
     func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard let github else { return try await send(path, method: method, body: body, token: token) }
-        let current = try await github.token() ?? ""
+        let current = try await github.token()
         do {
             return try await send(path, method: method, body: body, token: current)
         } catch where Self.isUnauthorized(error) {
@@ -17,7 +18,13 @@ struct ProviderClient {
         }
     }
 
+    private func checkAccess() throws {
+        try github?.checkAccess()
+        try playAccount?.checkAccess()
+    }
+
     private func send(_ path: String, method: String, body: Data?, token: String) async throws -> Data {
+        try checkAccess()
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
@@ -31,6 +38,7 @@ struct ProviderClient {
     }
 
     func uploadPlayBuild(file: URL, edit: String) async throws -> Data {
+        try checkAccess()
         guard var parts = URLComponents(string: base), parts.host == "androidpublisher.googleapis.com",
               parts.scheme == "https" else { throw URLError(.badURL) }
         let collection = file.pathExtension.lowercased() == "aab" ? "bundles" : "apks"
@@ -46,6 +54,7 @@ struct ProviderClient {
     }
 
     private func checked(_ data: Data, _ response: URLResponse) throws -> Data {
+        try checkAccess()
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
             throw HTTPFailure(status: http.statusCode)
@@ -74,7 +83,7 @@ struct ProviderClient {
 
     static func message(for error: Error, fallback: String.LocalizationValue) -> String? {
         if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
-        if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure {
+        if error is HTTPFailure || error is URLError || error is GitHubAuthorization.Failure || error is KeychainError {
             return error.localizedDescription
         }
         return String(localized: fallback)
@@ -84,11 +93,7 @@ struct ProviderClient {
         try JSONDecoder().decode(T.self, from: await request(path))
     }
 
-    static func github(_ repository: String? = nil) -> ProviderClient {
-        .init(base: "https://api.github.com" + (repository.map { "/repos/" + $0 } ?? ""), token: "", github: .shared)
-    }
-
-    static func github(_ repository: String, token: String) -> ProviderClient {
-        .init(base: "https://api.github.com/repos/\(repository)", token: token)
+    static func github(_ path: String = "", token: String = "", session: GitHubSession? = nil) -> ProviderClient {
+        .init(base: "https://api.github.com" + path, token: token, github: session)
     }
 }

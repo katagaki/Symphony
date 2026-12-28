@@ -32,6 +32,7 @@ struct Tracks: Decodable {
 @Observable
 final class PlayPublishingSession {
     var app: PlayApp?
+    var account: PlayAccount?
     var edit: PlayEdit?
     var tracks: [Tracks.Track] = []
     var busy = false
@@ -40,6 +41,7 @@ final class PlayPublishingSession {
 
     func endEdit() {
         app = nil
+        account = nil
         edit = nil
         tracks = []
         busy = false
@@ -91,10 +93,11 @@ struct PlayDetailView: View {
 
     private var package: String { app.packageName }
 
-    private func client() async throws -> ProviderClient {
-        let credential = try await authorization.token()
+    private func client(for account: PlayAccount) async throws -> ProviderClient {
+        guard session.account === account else { throw CancellationError() }
+        let credential = try await account.token()
         let base = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits"
-        return .init(base: base, token: credential)
+        return .init(base: base, token: credential, playAccount: account)
     }
 
     var body: some View {
@@ -136,9 +139,10 @@ struct PlayDetailView: View {
             Text(verbatim: package + "\n\n" + warning)
         }
         .sheet(isPresented: $showingBuilds) {
-            if let edit = session.edit {
+            if let edit = session.edit, let account = session.account {
                 PlayBuilds(package: package, edit: edit.id, tracks: session.tracks, selection: selection,
-                           client: client, finished: { result in
+                           client: { try await client(for: account) }, finished: { result in
+                    guard session.account === account, session.edit?.id == edit.id else { return }
                     showingBuilds = false
                     session.endEdit()
                     session.message = result
@@ -182,16 +186,19 @@ struct PlayDetailView: View {
     }
 
     private func load() async {
-        guard !session.locked else { return }
+        guard !session.locked, let account = authorization.selected else { return }
         session.app = app
+        session.account = account
         session.busy = true
         defer {
-            session.busy = false
-            if session.edit == nil { session.app = nil }
+            if session.account === account {
+                session.busy = false
+                if session.edit == nil { session.endEdit() }
+            }
         }
         session.message = nil
         do {
-            let client = try await client()
+            let client = try await client(for: account)
             let data = try await client.request("", method: "POST", body: Data("{}".utf8))
             let created = try JSONDecoder().decode(PlayEdit.self, from: data)
             session.edit = created
@@ -201,28 +208,28 @@ struct PlayDetailView: View {
             let result: Tracks = try await client.get("/\(created.id)/tracks")
             session.tracks = result.tracks ?? []
         } catch {
-            session.report(error)
+            if session.account === account { session.report(error) }
         }
     }
 
     private func close() async {
-        guard session.app == app, let edit = session.edit, !session.busy else { return }
+        guard session.app == app, let account = session.account, let edit = session.edit, !session.busy else { return }
         session.busy = true
         session.message = nil
         do {
-            _ = try await client().request("/\(edit.id)", method: "DELETE")
+            _ = try await client(for: account).request("/\(edit.id)", method: "DELETE")
         } catch {
-            session.report(error)
+            if session.account === account { session.report(error) }
         }
-        session.endEdit()
+        if session.account === account { session.endEdit() }
     }
 
     private func commit(_ change: Change) async {
-        guard session.app == app, let edit = session.edit, !session.busy else { return }
+        guard session.app == app, let account = session.account, let edit = session.edit, !session.busy else { return }
         session.busy = true
-        defer { session.endEdit() }
+        defer { if session.account === account { session.endEdit() } }
         do {
-            let client = try await client()
+            let client = try await client(for: account)
             var track = change.track
             let halt = track.releases?[change.index].status == "inProgress"
             track.releases?[change.index].status = halt ? "halted" : "inProgress"
@@ -231,7 +238,7 @@ struct PlayDetailView: View {
             _ = try await client.request("/\(edit.id):commit", method: "POST")
             session.message = String(localized: "Change committed.")
         } catch {
-            session.report(error)
+            if session.account === account { session.report(error) }
         }
     }
 }

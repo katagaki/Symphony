@@ -58,7 +58,6 @@ struct AppsListView: View {
     @State private var searchText = ""
     @State private var forceRefreshIcons = false
     @AppStorage("appsViewMode") private var viewMode: AppsViewMode = .list
-    @Environment(\.openURL) private var openURL
 
     private var filteredAndSortedApps: [CiApp] {
         sortOrder.filtered(appsManager?.apps ?? [], matching: searchText)
@@ -148,11 +147,7 @@ struct AppsListView: View {
             }
             .pickerStyle(.inline)
             Divider()
-            Button {
-                openURL(URL(string: "https://github.com/katagaki/Symphony")!)
-            } label: {
-                Label("Shared.SourceCode", systemImage: "chevron.left.forwardslash.chevron.right")
-            }
+            SourceCodeLink()
         } label: {
             Image(systemName: "ellipsis")
         }

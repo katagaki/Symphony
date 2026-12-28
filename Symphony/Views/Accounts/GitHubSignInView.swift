@@ -12,6 +12,8 @@ struct GitHubSignInView: View {
     private let explanation: LocalizedStringKey =
         "GitHub will request full access to public and private repositories for workflows and commit comparisons."
 
+    private var shownError: String? { error ?? (account.signedIn ? nil : account.error) }
+
     var body: some View {
         if let auth = GitHubAuthorization.configured {
             if authorizing {
@@ -22,7 +24,7 @@ struct GitHubSignInView: View {
                     image: "GitHubActionsMark",
                     title: "GitHub Actions",
                     message: explanation,
-                    error: error ?? account.error,
+                    error: shownError,
                     showsToolbar: true
                 ) {
                     Button { authorizing = true } label: {
@@ -50,7 +52,7 @@ struct GitHubSignInView: View {
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if authorizing { ProgressView().task { await connect() } }
-                if let error = error ?? account.error { Text(error).foregroundStyle(.red) }
+                if let error = shownError { Text(error).foregroundStyle(.red) }
             }
             .disabled(authorizing)
             .navigationTitle("Actions")
@@ -66,7 +68,7 @@ struct GitHubSignInView: View {
             code = challenge
             let credential = try await auth.authorize(challenge) { UIApplication.shared.applicationState == .active }
             try Task.checkCancellation()
-            try account.connect(credential)
+            try await account.connect(credential)
         } catch {
             self.error = ProviderClient.message(for: error, fallback: "Sign-in failed")
         }
@@ -76,10 +78,10 @@ struct GitHubSignInView: View {
         defer { authorizing = false }
         error = nil
         do {
-            let client = ProviderClient.github(name, token: token)
+            let client = ProviderClient.github("/repos/" + name, token: token)
             let _: GitHubWorkflows = try await client.get("/actions/workflows?per_page=1")
             try Task.checkCancellation()
-            try account.connect(.init(accessToken: token), repository: name)
+            try await account.connect(.init(accessToken: token), repository: name)
         } catch {
             self.error = ProviderClient.message(for: error, fallback: "Could not load workflows.")
         }

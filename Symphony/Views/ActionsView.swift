@@ -23,19 +23,20 @@ struct ActionsView: View {
                 ToolbarItem(placement: .topBarLeading) { AccountsButton() }
             }
         }
-        .onChange(of: account.signedIn) {
-            filter = ""
-            path = []
-        }
+        .task(id: account.selectedID) { await account.reload() }
+        .onChange(of: account.signedIn) { reset() }
+        .onChange(of: account.selectedID) { reset() }
+    }
+
+    private func reset() {
+        filter = ""
+        path = []
     }
 
     private var repositoryList: some View {
         let sections = account.sections(matching: filter)
         return List {
-            if let error = account.error { Text(error).foregroundStyle(.red) }
-            if sections.isEmpty && filter.isEmpty && !account.loading {
-                Button("Shared.Retry") { Task { await account.reload() } }
-            }
+            if filter.isEmpty { RepositoryListStatus() }
             ForEach(sections, id: \.owner) { section in
                 Section {
                     ForEach(section.repositories, id: \.self) { repo in
@@ -72,16 +73,34 @@ struct ActionsView: View {
     }
 }
 
+struct RepositoryListStatus: View {
+    @Environment(GitHubAccount.self) private var account
+
+    var body: some View {
+        if let error = account.error {
+            Text(error).foregroundStyle(.red)
+            if account.repositories.isEmpty {
+                Button("Shared.Retry") { Task { await account.reload() } }
+            }
+        } else if account.repositories.isEmpty && !account.loading {
+            Text("No repositories found").foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct RepositoryView: View {
     let name: String
     @Environment(GitHubAccount.self) private var account
 
     var body: some View {
-        RepositoryWorkflows(
-            name: name,
-            client: account.demo ? nil : .github(name),
-            recent: Binding(get: { account.history[name] ?? [:] }, set: { account.history[name] = $0 })
-        )
+        if let connection = account.selected {
+            RepositoryWorkflows(
+                name: name,
+                client: account.demo ? nil : account.client(name),
+                recent: Binding(get: { connection.history[name] ?? [:] }, set: { connection.history[name] = $0 })
+            )
+            .id(connection.id)
+        }
     }
 }
 
@@ -214,6 +233,7 @@ private extension GitHubWorkflows.Workflow {
 }
 
 private struct RepositoryWorkflows: View {
+    @Environment(GitHubAccount.self) private var account
     let name: String
     let client: ProviderClient?
     @Binding var recent: [Int: [GitHubRun]]
@@ -260,6 +280,7 @@ private struct RepositoryWorkflows: View {
                 page += 1
             }
             try Task.checkCancellation()
+            guard account.selected?.session === client.github else { return }
             repository = name
             workflows = all
             if !all.isEmpty {
