@@ -84,9 +84,7 @@ struct ServiceSidebar: View {
                 }
                 .disabled(refreshing)
             }
-            Link(destination: URL(string: "https://github.com/katagaki/Symphony")!) {
-                Label("Shared.SourceCode", systemImage: "chevron.left.forwardslash.chevron.right")
-            }
+            SourceCodeLink()
         } label: {
             Image(systemName: "ellipsis")
         }
