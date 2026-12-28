@@ -4,7 +4,7 @@ import SwiftUI
 @Observable
 final class PlayAccount: Identifiable {
     fileprivate enum Credential {
-        case google(GIDGoogleUser)
+        case google(GIDGoogleUser, save: () throws -> Void)
         case token(String)
     }
 
@@ -13,18 +13,19 @@ final class PlayAccount: Identifiable {
     let detail: String?
     fileprivate let identity: String
     fileprivate let credential: Credential
+    private var needsSave = false
     fileprivate(set) var apps: [PlayApp] = []
     fileprivate(set) var isRemoved = false
     fileprivate(set) var loading = false
     fileprivate(set) var error: String?
 
-    fileprivate init(id: UUID = UUID(), user: GIDGoogleUser) {
+    fileprivate init(id: UUID, user: GIDGoogleUser, save: @escaping () throws -> Void) {
         let profile = user.profile
         self.id = id
         name = profile?.name ?? profile?.email ?? "Google Play"
         detail = profile?.email
         identity = user.userID ?? profile?.email ?? id.uuidString
-        credential = .google(user)
+        credential = .google(user, save: save)
     }
 
     fileprivate init(package: String, token: String) {
@@ -38,12 +39,19 @@ final class PlayAccount: Identifiable {
 
     func token() async throws -> String {
         try checkAccess()
-        let token = switch credential {
-        case .google(let user): try await user.refreshTokensIfNeeded().accessToken.tokenString
-        case .token(let token): token
+        switch credential {
+        case .google(let user, let save):
+            let access = user.accessToken
+            let refresh = user.refreshToken
+            let updated = try await user.refreshTokensIfNeeded()
+            try checkAccess()
+            if needsSave || updated.accessToken != access || updated.refreshToken != refresh {
+                needsSave = (try? save()) == nil
+            }
+            return updated.accessToken.tokenString
+        case .token(let token):
+            return token
         }
-        try checkAccess()
-        return token
     }
 
     func checkAccess() throws {
@@ -56,7 +64,8 @@ final class PlayAccount: Identifiable {
         defer { loading = false }
         error = nil
         do {
-            let client = ProviderClient(base: "https://playdeveloperreporting.googleapis.com", token: try await token(), playAccount: self)
+            let client = ProviderClient(base: "https://playdeveloperreporting.googleapis.com",
+                                        token: try await token(), playAccount: self)
             apps = try await client.playApps()
         } catch {
             self.error = ProviderClient.message(for: error, fallback: "Apps.FailedToLoad")
@@ -175,7 +184,7 @@ final class PlayAuthorization {
                 return
             }
             do {
-                try add(PlayAccount(user: user))
+                try add(account(user: user))
             } catch {
                 // Keep the only copy of a legacy sign-in until migration succeeds.
                 if !restoring { GIDSignIn.sharedInstance.signOut() }
@@ -186,6 +195,13 @@ final class PlayAuthorization {
             let failure = error as NSError
             guard failure.domain != kGIDSignInErrorDomain || failure.code != GIDSignInError.Code.canceled.rawValue else { return }
             signInError = ProviderClient.message(for: error, fallback: "Sign-in failed")
+        }
+    }
+
+    private func account(id: UUID = UUID(), user: GIDGoogleUser) -> PlayAccount {
+        PlayAccount(id: id, user: user) { [weak self] in
+            guard let self else { return }
+            try save(accounts, selectedID: selectedID)
         }
     }
 
@@ -206,7 +222,7 @@ final class PlayAuthorization {
     private func save(_ accounts: [PlayAccount], selectedID: UUID?) throws {
         guard Self.configured else { return }
         let entries: [Stored.Entry] = try accounts.compactMap { account in
-            guard case .google(let user) = account.credential else { return nil }
+            guard case .google(let user, _) = account.credential else { return nil }
             let data = try NSKeyedArchiver.archivedData(withRootObject: user, requiringSecureCoding: true)
             return .init(id: account.id, user: data)
         }
@@ -223,7 +239,7 @@ final class PlayAuthorization {
                 guard let user = try? NSKeyedUnarchiver.unarchivedObject(ofClass: GIDGoogleUser.self, from: entry.user) else {
                     throw KeychainError.invalidData
                 }
-                return PlayAccount(id: entry.id, user: user)
+                return account(id: entry.id, user: user)
             }
             selectedID = accounts.first { $0.id == stored.selectedID }?.id ?? accounts.first?.id
         }
