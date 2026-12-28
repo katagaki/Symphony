@@ -63,6 +63,7 @@ final class GitHubAccount {
         guard demo != self.demo || !loaded else { return }
         self.demo = demo
         pendingSignIn = nil
+        for connection in accounts { connection.session.invalidate() }
         accounts = []
         selectedID = nil
         loaded = false
@@ -170,6 +171,9 @@ final class GitHubAccount {
 
     private func update(_ accounts: [Connection], selectedID: UUID?) throws {
         try save(accounts, selectedID: selectedID)
+        for connection in self.accounts where !accounts.contains(where: { $0 === connection }) {
+            connection.session.invalidate()
+        }
         self.accounts = accounts
         if accounts.isEmpty { pendingSignIn = nil }
         if self.selectedID != selectedID {
