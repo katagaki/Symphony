@@ -13,6 +13,7 @@ final class GitHubAccount {
         fileprivate(set) var loading = false
         fileprivate(set) var expired = false
         fileprivate(set) var error: String?
+        var history: [String: [Int: [GitHubRun]]] = [:]
 
         fileprivate init(id: UUID = UUID(), userID: Int64? = nil, login: String? = nil, session: GitHubSession) {
             self.id = id
@@ -50,7 +51,6 @@ final class GitHubAccount {
     private var loaded = false
     private var pendingSignIn: UUID?
     private var restoreError: String?
-    var history: [String: [Int: [GitHubRun]]] = [:]
 
     var selected: Connection? { accounts.first { $0.id == selectedID } }
     var signedIn: Bool { selected.map { !$0.expired } ?? false }
@@ -65,7 +65,6 @@ final class GitHubAccount {
         pendingSignIn = nil
         accounts = []
         selectedID = nil
-        history = [:]
         loaded = false
         restoring = false
         restoreError = nil
@@ -175,7 +174,6 @@ final class GitHubAccount {
         if accounts.isEmpty { pendingSignIn = nil }
         if self.selectedID != selectedID {
             self.selectedID = selectedID
-            history = [:]
             UserDefaults.standard.removeObject(forKey: "githubRepository")
         }
     }
