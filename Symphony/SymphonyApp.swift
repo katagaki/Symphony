@@ -12,6 +12,8 @@ import SwiftUI
 @main
 struct SymphonyApp: App {
     @State private var authManager: AuthenticationManager
+    @State private var play = PlayAuthorization()
+    @State private var gitHub = GitHubAccount()
 
     init() {
         let authManager = AuthenticationManager()
@@ -28,6 +30,8 @@ struct SymphonyApp: App {
         WindowGroup {
             ContentView()
                 .environment(authManager)
+                .environment(play)
+                .environment(gitHub)
                 .onOpenURL { url in
                     if PlayAuthorization.configured { _ = GIDSignIn.sharedInstance.handle(url) }
                 }

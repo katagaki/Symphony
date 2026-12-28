@@ -1,7 +1,6 @@
-import GoogleSignIn
 import SwiftUI
 
-private struct PlayEdit: Decodable {
+struct PlayEdit: Decodable {
     let id: String
 }
 
@@ -30,16 +29,55 @@ struct Tracks: Decodable {
     }
 }
 
+@Observable
+final class PlayPublishingSession {
+    var app: PlayApp?
+    var account: PlayAccount?
+    var edit: PlayEdit?
+    var tracks: [Tracks.Track] = []
+    var busy = false
+    var message: String?
+    var locked: Bool { app != nil }
+
+    func endEdit() {
+        app = nil
+        account = nil
+        edit = nil
+        tracks = []
+        busy = false
+    }
+
+    func report(_ error: Error) {
+        message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.")
+    }
+}
+
 struct PlayView: View {
     let demo: Bool
-    @AppStorage("playPackage") private var package = ""
-    @State private var token = ""
-    @State private var restoring = true
-    @State private var authorization = PlayAuthorization()
-    @State private var edit: PlayEdit?
-    @State private var tracks: [Tracks.Track] = []
-    @State private var busy = false
-    @State private var message: String?
+    @Binding var selection: PlayApp?
+    @Environment(PlayAuthorization.self) private var authorization
+    @Environment(PlayPublishingSession.self) private var session
+
+    var body: some View {
+        if demo || authorization.signedIn {
+            PlayBrowser(authorization: demo ? nil : authorization, locked: session.locked, selection: $selection)
+        } else if authorization.loading {
+            ProgressView()
+        } else {
+            NavigationStack {
+                PlaySignInView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { AccountsButton() }
+                    }
+            }
+        }
+    }
+}
+
+struct PlayDetailView: View {
+    let app: PlayApp
+    @Environment(PlayAuthorization.self) private var authorization
+    @Environment(PlayPublishingSession.self) private var session
     @State private var change: Change?
     @State private var selection = PlayTrack.production
     @AppStorage("confirmPlayEdit") private var confirmEdit = true
@@ -53,71 +91,40 @@ struct PlayView: View {
         var id: String { track.track }
     }
 
-    private func client() async throws -> ProviderClient {
-        let credential = PlayAuthorization.configured ? try await authorization.token() : token
-        return .init(base: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits", token: credential)
+    private var package: String { app.packageName }
+
+    private func client(for account: PlayAccount) async throws -> ProviderClient {
+        guard session.account === account else { throw CancellationError() }
+        let credential = try await account.token()
+        let base = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\(package)/edits"
+        return .init(base: base, token: credential, playAccount: account)
     }
 
     var body: some View {
-        ZStack {
-            if demo || authorization.user != nil {
-                PlayBrowser(authorization: demo ? nil : authorization, locked: busy || edit != nil) { app in
-                    if demo {
-                        DemoPlayTracks(app: app)
+        List {
+            PlayAppHeader(app: app, demo: false)
+            PlayTrackPicker(selection: $selection)
+            if !session.locked {
+                if PlayAuthorization.configured {
+                    ServingTracks(app: app, authorization: authorization, selection: selection)
+                }
+                Button("Manage Releases") {
+                    if confirmEdit {
+                        opening = true
                     } else {
-                        List {
-                            PlayAppHeader(app: app, demo: false)
-                            PlayTrackPicker(selection: $selection)
-                            if edit == nil && !busy {
-                                ServingTracks(app: app, authorization: authorization, selection: selection)
-                                    .id(app.id)
-                                Button("Manage Releases") {
-                                    package = app.packageName
-                                    requestEdit()
-                                }
-                            }
-                            trackSections
-                        }
-                        .contentMargins(.top, 0, for: .scrollContent)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .onAppear {
-                            if edit == nil {
-                                selection = .production
-                                message = nil
-                            }
-                        }
-                        .navigationBarBackButtonHidden(busy || edit != nil)
+                        Task { await load() }
                     }
-                } disconnect: {
-                    confirmEdit = true
-                    authorization.signOut()
-                    package = ""
-                    message = nil
-                }
-            } else if PlayAuthorization.configured && (restoring || authorization.loading) {
-                ProgressView()
-            } else if PlayAuthorization.configured {
-                SignInBanner(
-                    image: "PlayStoreLogo",
-                    title: "Google Play Console",
-                    message: "Sign in to view releases and manage staged rollouts.",
-                    error: authorization.error
-                ) {
-                    GoogleLoginButton(authorization: authorization)
-                }
-            } else {
-                NavigationStack {
-                    manualAccess
-                        .navigationTitle("Google Play")
                 }
             }
+            trackSections
         }
-        .disabled(busy || authorization.loading)
-        .task {
-            guard !demo, restoring else { return }
-            await authorization.restore()
-            restoring = false
+        .contentMargins(.top, 0, for: .scrollContent)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if !session.locked { session.message = nil }
         }
+        .navigationBarBackButtonHidden(session.locked)
+        .disabled(session.busy || authorization.loading)
         .alert("Open a publishing edit?", isPresented: $opening) {
             Button("Open Edit") { Task { await load() } }
             Button("Open and Don’t Ask Again") {
@@ -126,65 +133,44 @@ struct PlayView: View {
             }
             Button(role: .cancel) {}
         } message: {
-            let warning = String(localized: "This replaces any uncommitted edit for this package under the same Google account.")
+            let warning = String(
+                localized: "This replaces any uncommitted edit for this package under the same Google account."
+            )
             Text(verbatim: package + "\n\n" + warning)
         }
         .sheet(isPresented: $showingBuilds) {
-            if let edit {
-                PlayBuilds(package: package, edit: edit.id, tracks: tracks, selection: selection, client: client, finished: { result in
+            if let edit = session.edit, let account = session.account {
+                PlayBuilds(package: package, edit: edit.id, tracks: session.tracks, selection: selection,
+                           client: { try await client(for: account) }, finished: { result in
+                    guard session.account === account, session.edit?.id == edit.id else { return }
                     showingBuilds = false
-                    self.edit = nil
-                    tracks = []
-                    message = result
+                    session.endEdit()
+                    session.message = result
                 })
             }
         }
         .alert(item: $change) { selected in
             Alert(title: Text(selected.action),
-                  message: Text("\(package) · \(selected.track.track) · \(selected.track.releases?[selected.index].name ?? "")"),
+                  message: Text("\(package) · \(selected.track.track) · " +
+                                (selected.track.releases?[selected.index].name ?? "")),
                   primaryButton: .destructive(Text("Commit Change")) { Task { await commit(selected) } },
                   secondaryButton: .cancel())
         }
     }
 
-    private func requestEdit() {
-        if confirmEdit {
-            opening = true
-        } else {
-            Task { await load() }
-        }
-    }
-
-    private var manualAccess: some View {
-        List {
-            if edit == nil {
-                Section {
-                    TextField("Package name", text: $package)
-                    SecureField("OAuth access token", text: $token)
-                    Toggle("Confirm Before Editing", isOn: $confirmEdit)
-                    Button("Open Edit") { requestEdit() }
-                        .disabled(package.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+/) == nil || token.isEmpty)
-                } footer: {
-                    Text("Google sign-in is not configured in this build. Use an androidpublisher access token.")
-                }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            }
-            if edit != nil { PlayTrackPicker(selection: $selection) }
-            trackSections
-        }
-    }
-
     @ViewBuilder private var trackSections: some View {
-        if edit != nil {
+        if session.edit != nil {
             Section(package) {
                 Button("Uploaded Builds", systemImage: "shippingbox") { showingBuilds = true }
                 Button("Close Edit") { Task { await close() } }
-                if !busy && !tracks.contains(where: { PlayTrack($0.track) == selection }) { Text("No releases") }
+                if !session.busy && !session.tracks.contains(where: { PlayTrack($0.track) == selection }) {
+                    Text("No releases")
+                }
             }
         }
-        if busy { ProgressView() }
-        if let message { Text(message) }
-        ForEach(tracks.filter { PlayTrack($0.track) == selection }, id: \.track) { track in
+        if session.busy { ProgressView() }
+        if let message = session.message { Text(message) }
+        ForEach(session.tracks.filter { PlayTrack($0.track) == selection }, id: \.track) { track in
             Section {
                 let releases = track.releases ?? []
                 if releases.isEmpty { Text("No releases").foregroundStyle(.secondary) }
@@ -200,51 +186,60 @@ struct PlayView: View {
     }
 
     private func load() async {
-        busy = true
-        defer { busy = false }
-        message = nil
+        guard !session.locked, let account = authorization.selected else { return }
+        session.app = app
+        session.account = account
+        session.busy = true
+        defer {
+            if session.account === account {
+                session.busy = false
+                if session.edit == nil { session.endEdit() }
+            }
+        }
+        session.message = nil
         do {
-            let client = try await client()
-            let created = try JSONDecoder().decode(PlayEdit.self, from: await client.request("", method: "POST", body: Data("{}".utf8)))
-            edit = created
+            let client = try await client(for: account)
+            let data = try await client.request("", method: "POST", body: Data("{}".utf8))
+            let created = try JSONDecoder().decode(PlayEdit.self, from: data)
+            session.edit = created
             Task { [package] in
                 await PlayIcons.shared.loadListing(package, client: client, edit: created.id)
             }
             let result: Tracks = try await client.get("/\(created.id)/tracks")
-            tracks = result.tracks ?? []
-        } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
+            session.tracks = result.tracks ?? []
+        } catch {
+            if session.account === account { session.report(error) }
+        }
     }
 
     private func close() async {
-        guard let edit else { return }
-        busy = true
-        message = nil
-        do { _ = try await client().request("/\(edit.id)", method: "DELETE") }
-        catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
-        self.edit = nil
-        tracks = []
-        token = ""
-        busy = false
+        guard session.app == app, let account = session.account, let edit = session.edit, !session.busy else { return }
+        session.busy = true
+        session.message = nil
+        do {
+            _ = try await client(for: account).request("/\(edit.id)", method: "DELETE")
+        } catch {
+            if session.account === account { session.report(error) }
+        }
+        if session.account === account { session.endEdit() }
     }
 
     private func commit(_ change: Change) async {
-        guard let edit else { return }
-        busy = true
-        defer {
-            busy = false
-            self.edit = nil
-            tracks = []
-        }
+        guard session.app == app, let account = session.account, let edit = session.edit, !session.busy else { return }
+        session.busy = true
+        defer { if session.account === account { session.endEdit() } }
         do {
-            let client = try await client()
+            let client = try await client(for: account)
             var track = change.track
             let halt = track.releases?[change.index].status == "inProgress"
             track.releases?[change.index].status = halt ? "halted" : "inProgress"
             let name = track.track.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
             _ = try await client.request("/\(edit.id)/tracks/\(name)", method: "PUT", body: JSONEncoder().encode(track))
             _ = try await client.request("/\(edit.id):commit", method: "POST")
-            message = String(localized: "Change committed.")
-        } catch { message = ProviderClient.message(for: error, fallback: "Could not complete the Google Play request.") }
+            session.message = String(localized: "Change committed.")
+        } catch {
+            if session.account === account { session.report(error) }
+        }
     }
 }
 
@@ -267,7 +262,8 @@ private struct ReleaseRow: View {
             if let fraction = release.userFraction {
                 ProgressView(value: fraction) { Text(fraction, format: .percent) }
                 if release.status == "inProgress" || release.status == "halted" {
-                    let action = release.status == "inProgress" ? String(localized: "Halt Rollout") : String(localized: "Resume Rollout")
+                    let action = release.status == "inProgress"
+                        ? String(localized: "Halt Rollout") : String(localized: "Resume Rollout")
                     Button(action) { toggle(action) }
                         .buttonStyle(.borderless)
                 }

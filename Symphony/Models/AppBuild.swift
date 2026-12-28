@@ -20,11 +20,20 @@ nonisolated struct AppBuild: Codable, Identifiable, Sendable {
         let preReleaseVersion: APIRelationship?
     }
 
-    nonisolated enum Platform: String, Codable, Sendable {
+    nonisolated enum Platform: String, Codable, Sendable, CaseIterable {
         case iOS = "IOS"
         case macOS = "MAC_OS"
         case tvOS = "TV_OS"
         case visionOS = "VISION_OS"
+
+        var displayName: String {
+            switch self {
+            case .iOS: "iOS"
+            case .macOS: "macOS"
+            case .tvOS: "tvOS"
+            case .visionOS: "visionOS"
+            }
+        }
     }
 }
 

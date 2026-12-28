@@ -54,6 +54,10 @@ enum DemoData {
         CiApp(id: "demo-app-kailua", attributes: .init(name: "Kailua", bundleId: "com.yorigami.kailua")),
     ]
 
+    static let playApps = apps.map {
+        PlayApp(packageName: $0.attributes.bundleId, displayName: $0.attributes.name)
+    }
+
     // MARK: - Icon Names
 
     static let iconNames: [String: String] = [

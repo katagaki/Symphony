@@ -7,81 +7,57 @@ final class GitHubSession {
         var expiresAt: Date? = nil
     }
 
-    static let shared = GitHubSession()
-
+    private(set) var credential: Credential
     private let authorization: GitHubAuthorization?
-    private let load: () throws -> String?
-    private let store: (String?) throws -> Void
-    private var credential: Credential?
+    private let save: () throws -> Void
+    private var invalidated = false
     private var needsSave = false
     private var refreshing: Task<Credential, Error>?
 
     init(
+        credential: Credential,
         authorization: GitHubAuthorization? = .configured,
-        load: @escaping () throws -> String? = { try KeychainService.load(for: .githubToken) },
-        store: @escaping (String?) throws -> Void = { value in
-            if let value {
-                try KeychainService.save(value, for: .githubToken)
-            } else {
-                KeychainService.delete(for: .githubToken)
-            }
-        }
+        save: @escaping () throws -> Void
     ) {
-        self.authorization = authorization
-        self.load = load
-        self.store = store
-    }
-
-    func restore() throws -> Credential? {
-        if let credential { return credential }
-        guard let saved = try load(), !saved.isEmpty else { return nil }
-        // Earlier versions saved the bare access token.
-        credential = (try? JSONDecoder().decode(Credential.self, from: Data(saved.utf8))) ?? Credential(accessToken: saved)
-        return credential
-    }
-
-    func save(_ credential: Credential) throws {
-        try persist(credential)
         self.credential = credential
-        needsSave = false
-        refreshing = nil
+        self.authorization = authorization
+        self.save = save
     }
 
-    func clear() {
-        credential = nil
-        needsSave = false
-        refreshing = nil
-        try? store(nil)
+    func invalidate() {
+        invalidated = true
     }
 
-    func token() async throws -> String? {
-        guard let credential = try restore() else { return nil }
-        if needsSave, (try? persist(credential)) != nil { needsSave = false }
-        if credential.refreshToken != nil, let expiry = credential.expiresAt, expiry < .now + 300 {
-            return try await refresh(replacing: credential.accessToken)
+    func checkAccess() throws {
+        if invalidated { throw CancellationError() }
+    }
+
+    func token() async throws -> String {
+        try checkAccess()
+        if needsSave, (try? save()) != nil { needsSave = false }
+        if credential.refreshToken != nil, let expiry = credential.expiresAt, expiry < .now + 300,
+           let renewed = try await refresh(replacing: credential.accessToken) {
+            return renewed
         }
         return credential.accessToken
     }
 
     func refresh(replacing rejected: String) async throws -> String? {
-        guard let current = try restore() else { return nil }
-        guard current.accessToken == rejected else { return current.accessToken }
-        guard let refreshToken = current.refreshToken, let authorization else { return nil }
+        try checkAccess()
+        guard credential.accessToken == rejected else { return credential.accessToken }
+        guard let refreshToken = credential.refreshToken, let authorization else { return nil }
         if let refreshing { return try await refreshing.value.accessToken }
         // Refresh tokens work once, so a cancelled caller must not abandon the exchange.
         let task = Task {
+            try self.checkAccess()
             let renewed = try await authorization.refresh(refreshToken)
-            guard self.credential == current else { throw CancellationError() }
+            try self.checkAccess()
             self.credential = renewed
-            self.needsSave = (try? self.persist(renewed)) == nil
+            self.needsSave = (try? self.save()) == nil
             return renewed
         }
         refreshing = task
         defer { if refreshing == task { refreshing = nil } }
         return try await task.value.accessToken
-    }
-
-    private func persist(_ credential: Credential) throws {
-        try store(String(decoding: JSONEncoder().encode(credential), as: UTF8.self))
     }
 }

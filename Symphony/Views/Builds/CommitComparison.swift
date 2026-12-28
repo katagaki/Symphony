@@ -12,6 +12,13 @@ private struct Comparison: Decodable {
 }
 
 struct CommitComparison: View {
+    private struct Request: Equatable {
+        let accountID: UUID?
+        let repository: String
+        let base: String
+    }
+
+    @Environment(GitHubAccount.self) private var account
     @AppStorage("githubRepository") private var connectedRepository = ""
     private var repository: String { sourceRepository ?? connectedRepository }
     let head: String
@@ -20,7 +27,11 @@ struct CommitComparison: View {
     @State private var base = ""
     @State private var commits: [Comparison.Entry] = []
     @State private var error: String?
-    @State private var loading = false
+    @State private var request: Request?
+
+    private var current: Request {
+        Request(accountID: account.selectedID, repository: repository, base: base)
+    }
 
     var body: some View {
         List {
@@ -38,10 +49,10 @@ struct CommitComparison: View {
                     TextField("Base commit SHA", text: $base)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     LabeledContent("Build commit", value: String(head.prefix(7)))
-                    Button("Compare Commits") { Task { await compare() } }
+                    Button("Compare Commits") { request = current }
                         .disabled(base.wholeMatch(of: /[a-fA-F0-9]{7,40}/) == nil)
                 }
-                if loading { ProgressView() }
+                if request != nil { ProgressView() }
                 if let error { Text(error).foregroundStyle(.red) }
                 ForEach(commits, id: \.sha) { entry in
                     Link(destination: entry.html_url) {
@@ -53,30 +64,35 @@ struct CommitComparison: View {
                 }
             }
         }
-        .disabled(loading)
+        .disabled(request != nil)
         .navigationTitle("Compare Commits")
         .onAppear {
             if base.isEmpty {
                 base = previous.first(where: { $0.attributes.completionStatus == .succeeded })?.attributes.sourceCommit?.commitSha ?? ""
             }
         }
-        .onChange(of: base) { commits = []; error = nil }
-        .onChange(of: repository) { commits = []; error = nil }
+        .onChange(of: current) {
+            request = nil
+            commits = []
+            error = nil
+        }
+        .task(id: request) {
+            if let request { await compare(request) }
+        }
     }
 
-    private func compare() async {
-        loading = true
-        defer { loading = false }
+    private func compare(_ request: Request) async {
+        defer { if self.request == request { self.request = nil } }
+        guard request == current else { return }
         error = nil
         commits = []
         do {
-            let repo = repository
-            let client = ProviderClient.github(repo)
+            let client = account.client(request.repository)
             var page = 1
             var entries: [Comparison.Entry] = []
             while true {
-                let result: Comparison = try await client.get("/compare/\(base)...\(head)?per_page=100&page=\(page)")
-                guard repository == repo else { return }
+                let result: Comparison = try await client.get("/compare/\(request.base)...\(head)?per_page=100&page=\(page)")
+                guard !Task.isCancelled, request == current else { return }
                 entries += result.commits
                 if entries.count >= result.total_commits { break }
                 guard !result.commits.isEmpty else { throw URLError(.badServerResponse) }
@@ -84,6 +100,9 @@ struct CommitComparison: View {
             }
             commits = entries
             if entries.isEmpty { error = String(localized: "No new commits") }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            guard !Task.isCancelled, request == current else { return }
+            self.error = error.localizedDescription
+        }
     }
 }
