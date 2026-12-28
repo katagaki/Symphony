@@ -184,6 +184,7 @@ final class PlayAuthorization {
     }
 
     private func save() throws {
+        guard Self.configured else { return }
         let entries: [Stored.Entry] = try accounts.compactMap { account in
             guard case .google(let user) = account.credential else { return nil }
             let data = try NSKeyedArchiver.archivedData(withRootObject: user, requiringSecureCoding: true)
